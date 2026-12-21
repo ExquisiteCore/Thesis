@@ -10,6 +10,17 @@ namespace Thesis.Gui;
 
 public sealed partial class MainWindow
 {
+    private static readonly (string Label, string Snippet)[] MathQuickSnippets =
+    [
+        ("分式", @"\frac{a}{b}"),
+        ("求和", @"\sum_{i=1}^{n} x_i"),
+        ("积分", @"\int_{0}^{1} f(x)\,\mathrm{d}x"),
+        ("根号", @"\sqrt{x^2 + y^2}"),
+        ("矩阵", @"\begin{pmatrix} a & b \\ c & d \end{pmatrix}"),
+        ("上下标", @"x_{i}^{2}"),
+        ("希腊", @"\alpha + \beta \leq \gamma")
+    ];
+
     private sealed record EditorSegment(RichEditBox? Editor, ThesisContentBlock? Object);
     private readonly List<EditorSegment> editorSegments = [];
     private RichEditBox? focusedEditor;
@@ -23,56 +34,134 @@ public sealed partial class MainWindow
         void AddParagraphs()
         {
             if (paragraphs.Count == 0) return;
-            var editor = new RichEditBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
-                FontSize = 17, Padding = new Thickness(0, 8, 0, 12), BorderThickness = new Thickness(0),
-                Background = Brush("ThesisPaperBrush"), Foreground = Brush("ThesisInkBrush"), MinHeight = 58 };
-            NativeContentEditor.LoadBlocks(editor, paragraphs);
+            var editor = new RichEditBox
+            {
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = EditorFontSize,
+                Padding = new Thickness(0, 8, 0, 12),
+                BorderThickness = new Thickness(0),
+                Background = Brush("ThesisPaperBrush"),
+                Foreground = Brush("ThesisInkBrush"),
+                MinHeight = 58
+            };
+            NativeContentEditor.LoadBlocks(editor, paragraphs, EditorFontSize);
             editor.IsReadOnly = viewModel.BodyReadOnly;
-            editor.GotFocus += (_, _) => { focusedEditor = editor; UpdateEditorToolbar(); };
-            editor.SelectionChanged += (_, _) => UpdateEditorToolbar();
-            editor.TextChanged += (_, _) => { if (!loadingEditor && !IgnoreUnchangedLoadNotification()) QueueEditorSync(); };
-            editorSegments.Add(new(editor, null)); ObjectEditorPanel.Children.Add(editor); paragraphs.Clear();
+            editor.GotFocus += (_, _) => { focusedEditor = editor; UpdateEditorToolbar(); UpdateEditorStats(); };
+            editor.SelectionChanged += (_, _) => { UpdateEditorToolbar(); UpdateEditorStats(); };
+            editor.Paste += Editor_Paste;
+            editor.PreviewKeyDown += Editor_PreviewKeyDown;
+            editor.TextChanged += (_, _) =>
+            {
+                if (loadingEditor) return;
+                if (!userInteractedSinceLoad && loadedObjectRawTexts is not null
+                    && loadedObjectRawTexts.TryGetValue(editor, out var initial)
+                    && string.Equals(NativeContentEditor.GetRawText(editor), initial, StringComparison.Ordinal))
+                {
+                    return;
+                }
+                loadedObjectRawTexts = null;
+                QueueEditorSync();
+                UpdateEditorStats();
+            };
+            editorSegments.Add(new(editor, null));
+            ObjectEditorPanel.Children.Add(editor);
+            paragraphs.Clear();
         }
+
         foreach (var block in blocks)
         {
             if (block.Type == "paragraph") { paragraphs.Add(block); continue; }
             AddParagraphs();
             editorSegments.Add(new(null, block));
             var content = new StackPanel { Spacing = 12 };
-            var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            var label = block.Type switch { "image" => "图片", "table" => "表格", "equation" => "公式 · LaTeX", _ => "原稿对象 · 保真保留" };
-            toolbar.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center,
-                Foreground = Brush("ThesisMutedBrush"), FontSize = 12, Margin = new Thickness(0, 0, 12, 0) });
+            var toolbar = new Grid { ColumnSpacing = 8 };
+            toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var label = block.Type switch
+            {
+                "image" => "图片 · 双击编辑属性",
+                "table" => "三线表 · 双击编辑单元格",
+                "equation" => "LaTeX 公式 · 双击编辑",
+                _ => "原稿对象 · 保真保留（只读保护）"
+            };
+            toolbar.Children.Add(new TextBlock
+            {
+                Text = label,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = Brush("ThesisMutedBrush"),
+                FontSize = 12,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+            });
+
             if (!viewModel.BodyReadOnly && block.Type is "image" or "table" or "equation")
             {
-                var edit = new Button { Content = "编辑", Padding = new Thickness(8, 4, 8, 4), FontSize = 12 };
+                var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                var edit = new Button { Content = "编辑", Padding = new Thickness(10, 4, 10, 4), FontSize = 12 };
                 edit.Click += async (_, _) => await RunAsync(async () => { FlushEditor(); await EditObjectAsync(block, false); });
-                toolbar.Children.Add(edit);
-                toolbar.Children.Add(ObjectButton("上移", () => ChangeObject(block, -1)));
-                toolbar.Children.Add(ObjectButton("下移", () => ChangeObject(block, 1)));
-                toolbar.Children.Add(ObjectButton("删除", () => ChangeObject(block, 0)));
+                actions.Children.Add(edit);
+                if (block.Type is "table" or "equation")
+                {
+                    var aiBtn = new Button { Content = "AI 优化", Padding = new Thickness(10, 4, 10, 4), FontSize = 12 };
+                    aiBtn.Click += async (_, _) => await RunObjectAiOptimizeAsync(block);
+                    actions.Children.Add(aiBtn);
+                }
+                actions.Children.Add(ObjectButton("上移", () => ChangeObject(block, -1)));
+                actions.Children.Add(ObjectButton("下移", () => ChangeObject(block, 1)));
+                actions.Children.Add(ObjectButton("删除", () => ChangeObject(block, 0)));
+                Grid.SetColumn(actions, 1);
+                toolbar.Children.Add(actions);
             }
             content.Children.Add(toolbar);
+
             switch (block.Type)
             {
                 case "image":
                     try
                     {
                         var directory = Path.GetDirectoryName(viewModel.ProjectPath!)!;
-                        content.Children.Add(new Image { Source = new BitmapImage(new Uri(Path.GetFullPath(block.Path!, directory))),
-                            MaxHeight = 360, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center });
+                        content.Children.Add(new Image
+                        {
+                            Source = new BitmapImage(new Uri(Path.GetFullPath(block.Path!, directory))),
+                            MaxHeight = 360,
+                            Stretch = Stretch.Uniform,
+                            HorizontalAlignment = HorizontalAlignment.Center
+                        });
                     }
-                    catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { content.Children.Add(ObjectText("图片路径待检查")); }
+                    catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+                    {
+                        content.Children.Add(ObjectText("图片路径待检查"));
+                    }
                     break;
                 case "table" when block.Table is { } table:
-                    content.Children.Add(BuildTableGrid(table, false)); break;
+                    content.Children.Add(BuildTableGrid(table, false));
+                    break;
                 case "equation":
-                    content.Children.Add(MathPreview(block.Latex ?? block.Text ?? "")); break;
-                default: content.Children.Add(ObjectText(block.Text ?? "完整对象保留在原稿快照中，请在快速预览或成品中查看。")); break;
+                    content.Children.Add(MathPreview(block.Latex ?? block.Text ?? ""));
+                    break;
+                default:
+                    content.Children.Add(ObjectText(block.Text ?? "完整对象保留在原稿快照中，请在快速预览或成品中查看。"));
+                    break;
             }
-            if (!string.IsNullOrWhiteSpace(block.Caption ?? block.Table?.Caption)) content.Children.Add(ObjectText(block.Caption ?? block.Table!.Caption!));
-            ObjectEditorPanel.Children.Add(new Border { Child = content, Padding = new Thickness(16), CornerRadius = new CornerRadius(6),
-                BorderThickness = new Thickness(1), BorderBrush = Brush("ThesisRuleBrush"), Margin = new Thickness(0, 6, 0, 14) });
+            if (!string.IsNullOrWhiteSpace(block.Caption ?? block.Table?.Caption))
+                content.Children.Add(ObjectText(block.Caption ?? block.Table!.Caption!));
+
+            var card = new Border
+            {
+                Child = content,
+                Padding = new Thickness(16),
+                CornerRadius = new CornerRadius(8),
+                BorderThickness = new Thickness(1),
+                BorderBrush = Brush("ThesisRuleBrush"),
+                Background = Brush("ThesisPaneBrush"),
+                Margin = new Thickness(0, 6, 0, 14)
+            };
+            if (!viewModel.BodyReadOnly && block.Type is "image" or "table" or "equation")
+            {
+                card.DoubleTapped += async (_, _) => await RunAsync(async () => { FlushEditor(); await EditObjectAsync(block, false); });
+            }
+            ObjectEditorPanel.Children.Add(card);
         }
         // Every object has an ordinary paragraph after it, so writing can continue with one click.
         if (paragraphs.Count == 0) paragraphs.Add(new() { Text = "" });
@@ -131,17 +220,46 @@ public sealed partial class MainWindow
     private async Task EditObjectAsync(ThesisContentBlock original, bool insert)
     {
         var block = ThesisJson.Clone(original);
-        var panel = new StackPanel { Spacing = 14, MinWidth = 380 };
+        var panel = new StackPanel { Spacing = 14, MinWidth = 440 };
         var caption = new TextBox { Header = block.Type == "table" ? "表题" : "题注", Text = block.Caption ?? block.Table?.Caption ?? "", TextWrapping = TextWrapping.Wrap };
         TextBox? latex = null, alt = null; NumberBox? width = null;
         if (block.Type == "equation")
         {
-            latex = new TextBox { Header = "LaTeX 公式", Text = block.Latex ?? block.Text ?? "", AcceptsReturn = true,
-                TextWrapping = TextWrapping.Wrap, MinHeight = 100, FontFamily = new FontFamily("Consolas") };
+            var snippetRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            latex = new TextBox
+            {
+                Header = "LaTeX 公式",
+                Text = block.Latex ?? block.Text ?? "",
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                MinHeight = 100,
+                FontFamily = new FontFamily("Consolas")
+            };
+            foreach (var (snippetLabel, snippetCode) in MathQuickSnippets)
+            {
+                var chip = new Button { Content = snippetLabel, Padding = new Thickness(8, 3, 8, 3), FontSize = 11 };
+                chip.Click += (_, _) =>
+                {
+                    var pos = latex.SelectionStart;
+                    latex.Text = latex.Text.Insert(pos, snippetCode);
+                    latex.SelectionStart = pos + snippetCode.Length;
+                    latex.Focus(FocusState.Programmatic);
+                };
+                snippetRow.Children.Add(chip);
+            }
+            panel.Children.Add(new ScrollViewer { Content = snippetRow, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
             panel.Children.Add(latex);
-            var preview = new ContentControl { Content = MathPreview(latex.Text), HorizontalContentAlignment = HorizontalAlignment.Center, MinHeight = 64 };
+            var preview = new ContentControl { Content = MathPreview(latex.Text), HorizontalContentAlignment = HorizontalAlignment.Center, MinHeight = 68 };
             latex.TextChanged += (_, _) => preview.Content = MathPreview(latex.Text);
-            panel.Children.Add(preview);
+            panel.Children.Add(new Border
+            {
+                Child = preview,
+                Padding = new Thickness(14),
+                CornerRadius = new CornerRadius(6),
+                BorderThickness = new Thickness(1),
+                BorderBrush = Brush("ThesisRuleBrush"),
+                Background = Brush("ThesisPaperBrush")
+            });
         }
         if (block.Type == "image")
         {
@@ -152,16 +270,57 @@ public sealed partial class MainWindow
         if (block.Type == "table" && block.Table is { } table)
         {
             var gridHost = new ContentControl { Content = BuildTableGrid(table, true) };
+            var importBox = new TextBox
+            {
+                Header = "粘贴 Markdown 表格或 Excel/CSV 数据",
+                PlaceholderText = "| 指标 | 基准 | 本文方法 |\n| --- | --- | --- |\n| 准确率 | 88.2% | 94.6% |",
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                MinHeight = 90,
+                FontFamily = new FontFamily("Consolas"),
+                Visibility = Visibility.Collapsed
+            };
+            var importApply = new Button { Content = "解析并填入表格", Visibility = Visibility.Collapsed };
+            var importStatus = new TextBlock { FontSize = 12, Foreground = Brush("ThesisMutedBrush"), Visibility = Visibility.Collapsed };
+            importApply.Click += (_, _) =>
+            {
+                if (TryParseDelimitedTable(importBox.Text, out var parsedHeaders, out var parsedRows))
+                {
+                    table.Headers = parsedHeaders;
+                    table.Rows = parsedRows;
+                    gridHost.Content = BuildTableGrid(table, true);
+                    importStatus.Text = $"已导入 {parsedRows.Count} 行 × {parsedHeaders.Count} 列。";
+                    importStatus.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    importStatus.Text = "未能识别表格内容，请粘贴 Markdown 管道表或 CSV/制表符分隔文本。";
+                    importStatus.Visibility = Visibility.Visible;
+                }
+            };
+
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             void Resize(int row, int column) { ContentEditing.ResizeTable(table, row, column); gridHost.Content = BuildTableGrid(table, true); }
             actions.Children.Add(ObjectButton("＋行", () => { if (table.Rows.Count < 100) Resize(table.Rows.Count + 1, table.Headers.Count); }));
             actions.Children.Add(ObjectButton("＋列", () => { if (table.Headers.Count < 20) Resize(table.Rows.Count, table.Headers.Count + 1); }));
             actions.Children.Add(ObjectButton("－行", () => { if (table.Rows.Count > 1) Resize(table.Rows.Count - 1, table.Headers.Count); }));
             actions.Children.Add(ObjectButton("－列", () => { if (table.Headers.Count > 1) Resize(table.Rows.Count, table.Headers.Count - 1); }));
-            panel.Children.Add(actions); panel.Children.Add(new ScrollViewer { Content = gridHost, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 380 });
+            var toggleImport = new Button { Content = "导入 Markdown / CSV", Padding = new Thickness(8, 4, 8, 4), FontSize = 12 };
+            toggleImport.Click += (_, _) =>
+            {
+                var show = importBox.Visibility == Visibility.Collapsed;
+                importBox.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                importApply.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            };
+            actions.Children.Add(toggleImport);
+            panel.Children.Add(actions);
+            panel.Children.Add(importBox);
+            panel.Children.Add(importApply);
+            panel.Children.Add(importStatus);
+            panel.Children.Add(new ScrollViewer { Content = gridHost, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 360 });
         }
         panel.Children.Add(caption);
-        var dialog = ObjectDialog(block.Type switch { "table" => "编辑表格", "image" => "图片设置", _ => "编辑公式" }, new ScrollViewer { Content = panel, MaxHeight = 580 });
+        var dialog = ObjectDialog(block.Type switch { "table" => "编辑表格", "image" => "图片设置", _ => "编辑公式" }, new ScrollViewer { Content = panel, MaxHeight = 600 });
         if (latex is not null) dialog.PrimaryButtonClick += (_, e) => { if (string.IsNullOrWhiteSpace(latex.Text)) { e.Cancel = true; latex.Header = "请输入 LaTeX 公式"; } };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         block.Caption = string.IsNullOrWhiteSpace(caption.Text) ? null : caption.Text;
@@ -172,8 +331,55 @@ public sealed partial class MainWindow
         else { var blocks = ReadObjectEditor(); var index = blocks.IndexOf(original); if (index < 0) return; blocks[index] = block; viewModel.SetEditorBlocks(blocks); LoadEditorFromViewModel(); }
     }
 
-    private ContentDialog ObjectDialog(string title, object content) => new() { Title = title, Content = content, XamlRoot = Root.XamlRoot,
-        RequestedTheme = Root.RequestedTheme, PrimaryButtonText = "确定", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Primary };
+    private static bool TryParseDelimitedTable(string raw, out List<string> headers, out List<List<string>> rows)
+    {
+        headers = [];
+        rows = [];
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        var lines = raw.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length == 0) return false;
+
+        var parsed = new List<List<string>>();
+        var isPipeTable = lines[0].Contains('|');
+        foreach (var line in lines)
+        {
+            if (isPipeTable)
+            {
+                var trimmed = line.Trim().Trim('|');
+                var cells = trimmed.Split('|').Select(c => c.Trim()).ToList();
+                if (cells.All(c => c.Length > 0 && c.All(ch => ch is '-' or ':' or ' '))) continue;
+                parsed.Add(cells);
+            }
+            else
+            {
+                var delimiter = line.Contains('\t') ? '\t' : ',';
+                parsed.Add(line.Split(delimiter).Select(c => c.Trim().Trim('"')).ToList());
+            }
+        }
+        if (parsed.Count == 0) return false;
+        var cols = Math.Clamp(parsed.Max(r => r.Count), 1, 20);
+        foreach (var row in parsed)
+        {
+            while (row.Count < cols) row.Add("");
+            if (row.Count > cols) row.RemoveRange(cols, row.Count - cols);
+        }
+        headers = parsed[0];
+        rows = parsed.Count > 1 ? parsed.Skip(1).Take(100).ToList() : [Enumerable.Repeat("", cols).ToList()];
+        return true;
+    }
+
+    private ContentDialog ObjectDialog(string title, object content) => new()
+    {
+        Title = title,
+        Content = content,
+        XamlRoot = Root.XamlRoot,
+        RequestedTheme = Root.RequestedTheme,
+        PrimaryButtonText = "确定",
+        CloseButtonText = "取消",
+        DefaultButton = ContentDialogButton.Primary
+    };
     private static Brush Brush(string key) => (Brush)Microsoft.UI.Xaml.Application.Current.Resources[key];
     private static TextBlock ObjectText(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Foreground = Brush("ThesisMutedBrush"), FontSize = 13 };
     private Button ObjectButton(string label, Action action)
@@ -197,12 +403,26 @@ public sealed partial class MainWindow
                 FrameworkElement cell;
                 if (editable)
                 {
-                    var input = new TextBox { Text = c < rows[r].Count ? rows[r][c] : "", TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MinWidth = 100,
-                        PlaceholderText = r == 0 ? "表头" : "", FontSize = 13 };
-                    input.TextChanged += (_, _) => { while (rows[row].Count <= column) rows[row].Add(""); rows[row][column] = input.Text; }; cell = input;
+                    var input = new TextBox
+                    {
+                        Text = c < rows[r].Count ? rows[r][c] : "",
+                        TextWrapping = TextWrapping.Wrap,
+                        AcceptsReturn = true,
+                        MinWidth = 100,
+                        PlaceholderText = r == 0 ? "表头" : "",
+                        FontSize = 13
+                    };
+                    input.TextChanged += (_, _) => { while (rows[row].Count <= column) rows[row].Add(""); rows[row][column] = input.Text; };
+                    cell = input;
                 }
-                else cell = new Border { Child = ObjectText(c < rows[r].Count ? rows[r][c] : ""), Padding = new Thickness(8),
-                    BorderThickness = new Thickness(.5), BorderBrush = Brush("ThesisRuleBrush"), Background = r == 0 ? Brush("ThesisAccentSoftBrush") : Brush("ThesisPaperBrush") };
+                else cell = new Border
+                {
+                    Child = ObjectText(c < rows[r].Count ? rows[r][c] : ""),
+                    Padding = new Thickness(8),
+                    BorderThickness = new Thickness(.5),
+                    BorderBrush = Brush("ThesisRuleBrush"),
+                    Background = r == 0 ? Brush("ThesisAccentSoftBrush") : Brush("ThesisPaperBrush")
+                };
                 Grid.SetRow(cell, r); Grid.SetColumn(cell, c); grid.Children.Add(cell);
             }
         }

@@ -179,6 +179,7 @@ public sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDispos
         if (templateError is not null) Findings.Add(templateError);
         DocumentPath = PdfPath = null;
         RebuildOutline();
+        LoadAgentSessions();
         NotifyAll();
         Status = "项目已打开。修改内容后将自动保存。";
         ContentReloaded?.Invoke(this, EventArgs.Empty);
@@ -481,6 +482,7 @@ public sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDispos
     {
         if (disposed) return;
         disposed = true;
+        DisposeAgent();
         job?.Cancel();
         job?.Dispose();
         job = null;

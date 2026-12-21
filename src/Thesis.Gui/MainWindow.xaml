@@ -25,6 +25,9 @@
         <AppBarButton Label="保存" Icon="Save" Click="Save_Click" IsEnabled="{Binding CanEdit}" ToolTipService.ToolTip="保存当前项目 (Ctrl+S)" KeyboardAcceleratorPlacementMode="Hidden" />
         <AppBarSeparator />
         <AppBarButton Label="导入正文" Icon="Import" Click="Import_Click" IsEnabled="{Binding CanEdit}" ToolTipService.ToolTip="从 Word 或正文文件导入内容" />
+        <AppBarButton Label="AI 助手" Click="ToggleAgentDrawer_Click" IsEnabled="{Binding HasProject}" ToolTipService.ToolTip="打开或切换右侧 AI 写作助手">
+          <AppBarButton.Icon><FontIcon Glyph="&#xE99A;"/></AppBarButton.Icon>
+        </AppBarButton>
         <CommandBar.SecondaryCommands>
           <AppBarButton Label="另存项目副本" Icon="SaveLocal" Click="SaveCopy_Click" IsEnabled="{Binding CanEdit}" ToolTipService.ToolTip="将当前内容保存为独立项目副本" />
           <AppBarButton Label="导出 Markdown" Icon="Download" Click="ExportMarkdown_Click" IsEnabled="{Binding CanEdit}" ToolTipService.ToolTip="导出 Markdown" />
@@ -33,7 +36,8 @@
           <AppBarButton Label="导入项目包" Icon="Import" Click="ImportPackage_Click" IsEnabled="{Binding IsIdle}" ToolTipService.ToolTip="导入项目包" />
           <AppBarButton Label="查找内容" Icon="Find" Click="Find_Click" IsEnabled="{Binding CanEdit}" ToolTipService.ToolTip="查找内容" />
           <AppBarButton Label="切换主题" Icon="Switch" Click="Theme_Click" ToolTipService.ToolTip="切换主题" />
-          <AppBarButton Label="显示 / 隐藏属性" Icon="ShowResults" Click="Inspector_Click" ToolTipService.ToolTip="显示 / 隐藏属性" />
+          <AppBarButton Label="显示 / 隐藏右侧栏" Icon="ShowResults" Click="Inspector_Click" ToolTipService.ToolTip="显示 / 隐藏右侧属性与 AI 面板" />
+          <AppBarButton Label="AI 与软件设置" Icon="Setting" Click="OpenSettings_Click" ToolTipService.ToolTip="配置 DeepSeek 模型、编辑器与排版设置" />
           <AppBarButton Label="环境诊断" Icon="Help" Click="Diagnostics_Click" ToolTipService.ToolTip="环境诊断" />
         </CommandBar.SecondaryCommands>
       </CommandBar>
@@ -57,7 +61,14 @@
         <NavigationViewItem Content="检查" Tag="checks" Icon="Accept" IsEnabled="{Binding HasProject}"/>
         <NavigationViewItem Content="历史" Tag="history" Icon="Clock" IsEnabled="{Binding HasProject}"/>
       </NavigationView.MenuItems>
-      <NavigationView.FooterMenuItems><NavigationViewItem Content="切换外观" Tag="theme" SelectsOnInvoked="False"><NavigationViewItem.Icon><FontIcon Glyph="&#xE706;"/></NavigationViewItem.Icon></NavigationViewItem></NavigationView.FooterMenuItems>
+      <NavigationView.FooterMenuItems>
+        <NavigationViewItem Content="设置" Tag="settings">
+          <NavigationViewItem.Icon><FontIcon Glyph="&#xE713;"/></NavigationViewItem.Icon>
+        </NavigationViewItem>
+        <NavigationViewItem Content="切换外观" Tag="theme" SelectsOnInvoked="False">
+          <NavigationViewItem.Icon><FontIcon Glyph="&#xE706;"/></NavigationViewItem.Icon>
+        </NavigationViewItem>
+      </NavigationView.FooterMenuItems>
       <Grid Background="{ThemeResource ThesisCanvasBrush}" CornerRadius="10,0,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,1,0,0">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <Grid x:Name="PageHeader" Padding="28,20,28,16" ColumnSpacing="20"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -88,50 +99,81 @@
           <Button Content="恢复上次大纲快照" Click="UndoStructure_Click" IsEnabled="{Binding CanUndo}" />
         </StackPanel>
       </Grid>
-      <Grid Grid.Column="1" Padding="20,14,20,18" RowSpacing="8" MaxWidth="960" HorizontalAlignment="Stretch" Background="{ThemeResource ThesisCanvasBrush}">
-        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-        <Grid ColumnSpacing="12">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <Grid Grid.Column="1" Padding="20,14,20,14" RowSpacing="8" MaxWidth="980" HorizontalAlignment="Stretch" Background="{ThemeResource ThesisCanvasBrush}">
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <Grid ColumnSpacing="8">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource ThesisMutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-          <ToggleButton x:Name="LivePreviewToggle" Grid.Column="1" Checked="LivePreview_Changed" Unchecked="LivePreview_Changed" ToolTipService.ToolTip="分屏预览" AutomationProperties.Name="分屏预览"><FontIcon Glyph="&#xE89F;" FontSize="16"/></ToggleButton>
+          <ToggleButton x:Name="AiDrawerToggle" Grid.Column="1" Click="ToggleAgentDrawer_Click" ToolTipService.ToolTip="打开右侧 AI 写作助手" AutomationProperties.Name="AI 助手">
+            <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE99A;" FontSize="14"/><TextBlock Text="AI 助手" FontSize="12"/></StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="LivePreviewToggle" Grid.Column="2" Checked="LivePreview_Changed" Unchecked="LivePreview_Changed" ToolTipService.ToolTip="分屏预览" AutomationProperties.Name="分屏预览"><FontIcon Glyph="&#xE89F;" FontSize="16"/></ToggleButton>
         </Grid>
         <TextBox Grid.Row="1" Text="{Binding Heading, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding HeadingReadOnly}" FontSize="26" FontWeight="SemiBold" BorderThickness="0" Background="Transparent" Padding="0,6" PlaceholderText="章节标题" LostFocus="Heading_LostFocus" AutomationProperties.Name="章节标题" />
-        <Grid Grid.Row="2" ColumnSpacing="4" Padding="4" Background="{ThemeResource ThesisPaneBrush}">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Grid Grid.Row="2" ColumnSpacing="2" Padding="4" CornerRadius="6" Background="{ThemeResource ThesisPaneBrush}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-              <ComboBox x:Name="EditorBlockStyle" SelectedIndex="0" Width="112" ToolTipService.ToolTip="段落样式" SelectionChanged="EditorBlockStyle_Changed"><ComboBoxItem Content="正文" Tag="normal"/><ComboBoxItem Content="标题 1" Tag="heading1"/><ComboBoxItem Content="标题 2" Tag="heading2"/><ComboBoxItem Content="标题 3" Tag="heading3"/></ComboBox>
-              <Border Width="1" Height="24" Margin="4,0" Background="{ThemeResource ThesisRuleBrush}" VerticalAlignment="Center"/>
-              <Button x:Name="UndoEditorButton" Click="UndoEditor_Click" Style="{StaticResource ThesisEditorToolButtonStyle}" ToolTipService.ToolTip="撤销 (Ctrl+Z)" AutomationProperties.Name="撤销"><FontIcon Glyph="&#xE7A7;" FontSize="16"/></Button>
-              <Button x:Name="RedoEditorButton" Click="RedoEditor_Click" Style="{StaticResource ThesisEditorToolButtonStyle}" ToolTipService.ToolTip="重做 (Ctrl+Y)" AutomationProperties.Name="重做"><FontIcon Glyph="&#xE7A6;" FontSize="16"/></Button>
-              <Border Width="1" Height="24" Margin="4,0" Background="{ThemeResource ThesisRuleBrush}" VerticalAlignment="Center"/>
-              <ToggleButton x:Name="FormatBoldButton" Content="B" FontWeight="Bold" Style="{StaticResource ThesisEditorToggleButtonStyle}" IsThreeState="True" Click="FormatBold_Click" ToolTipService.ToolTip="加粗 (Ctrl+B)" AutomationProperties.Name="加粗"/>
-              <ToggleButton x:Name="FormatItalicButton" Content="I" FontStyle="Italic" Style="{StaticResource ThesisEditorToggleButtonStyle}" IsThreeState="True" Click="FormatItalic_Click" ToolTipService.ToolTip="斜体 (Ctrl+I)" AutomationProperties.Name="斜体"/>
-              <ToggleButton x:Name="FormatUnderlineButton" Style="{StaticResource ThesisEditorToggleButtonStyle}" IsThreeState="True" Click="FormatUnderline_Click" ToolTipService.ToolTip="下划线" AutomationProperties.Name="下划线"><TextBlock Text="U" TextDecorations="Underline"/></ToggleButton>
-              <ToggleButton x:Name="FormatStrikeButton" Content="S" Style="{StaticResource ThesisEditorToggleButtonStyle}" IsThreeState="True" Click="FormatStrike_Click" ToolTipService.ToolTip="删除线" AutomationProperties.Name="删除线"/>
-              <ToggleButton x:Name="FormatSuperscriptButton" Content="x²" Style="{StaticResource ThesisEditorToggleButtonStyle}" IsThreeState="True" Click="FormatSuperscript_Click" ToolTipService.ToolTip="上标" AutomationProperties.Name="上标"/>
-              <ToggleButton x:Name="FormatSubscriptButton" Content="x₂" Style="{StaticResource ThesisEditorToggleButtonStyle}" IsThreeState="True" Click="FormatSubscript_Click" ToolTipService.ToolTip="下标" AutomationProperties.Name="下标"/>
-              <Border Width="1" Height="24" Margin="4,0" Background="{ThemeResource ThesisRuleBrush}" VerticalAlignment="Center"/>
-              <ToggleButton x:Name="BulletListButton" Content="•" FontSize="18" Style="{StaticResource ThesisEditorToggleButtonStyle}" Click="BulletList_Click" ToolTipService.ToolTip="项目符号列表" AutomationProperties.Name="项目符号列表"/>
-              <ToggleButton x:Name="NumberedListButton" Content="1." Style="{StaticResource ThesisEditorToggleButtonStyle}" Click="NumberedList_Click" ToolTipService.ToolTip="编号列表" AutomationProperties.Name="编号列表"/>
+            <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+              <ComboBox x:Name="EditorBlockStyle" SelectedIndex="0" Width="92" ToolTipService.ToolTip="段落样式 (Ctrl+0/1/2/3)" SelectionChanged="EditorBlockStyle_Changed"><ComboBoxItem Content="正文" Tag="normal"/><ComboBoxItem Content="标题 1" Tag="heading1"/><ComboBoxItem Content="标题 2" Tag="heading2"/><ComboBoxItem Content="标题 3" Tag="heading3"/></ComboBox>
+              <Border Width="1" Height="20" Margin="2,0" Background="{ThemeResource ThesisRuleBrush}" VerticalAlignment="Center"/>
+              <Button x:Name="UndoEditorButton" Click="UndoEditor_Click" MinWidth="30" Padding="5,6" Style="{StaticResource ThesisEditorToolButtonStyle}" ToolTipService.ToolTip="撤销 (Ctrl+Z)" AutomationProperties.Name="撤销"><FontIcon Glyph="&#xE7A7;" FontSize="14"/></Button>
+              <Button x:Name="RedoEditorButton" Click="RedoEditor_Click" MinWidth="30" Padding="5,6" Style="{StaticResource ThesisEditorToolButtonStyle}" ToolTipService.ToolTip="重做 (Ctrl+Y)" AutomationProperties.Name="重做"><FontIcon Glyph="&#xE7A6;" FontSize="14"/></Button>
+              <Border Width="1" Height="20" Margin="2,0" Background="{ThemeResource ThesisRuleBrush}" VerticalAlignment="Center"/>
+              <ToggleButton x:Name="FormatBoldButton" Content="B" FontWeight="Bold" MinWidth="30" Padding="5,6" Style="{StaticResource ThesisEditorToggleButtonStyle}" IsThreeState="True" Click="FormatBold_Click" ToolTipService.ToolTip="加粗 (Ctrl+B)" AutomationProperties.Name="加粗"/>
+              <ToggleButton x:Name="FormatItalicButton" Content="I" FontStyle="Italic" MinWidth="30" Padding="5,6" Style="{StaticResource ThesisEditorToggleButtonStyle}" IsThreeState="True" Click="FormatItalic_Click" ToolTipService.ToolTip="斜体 (Ctrl+I)" AutomationProperties.Name="斜体"/>
+              <ToggleButton x:Name="FormatUnderlineButton" MinWidth="30" Padding="5,6" Style="{StaticResource ThesisEditorToggleButtonStyle}" IsThreeState="True" Click="FormatUnderline_Click" ToolTipService.ToolTip="下划线 (Ctrl+U)" AutomationProperties.Name="下划线"><TextBlock Text="U" TextDecorations="Underline"/></ToggleButton>
+              <ToggleButton x:Name="FormatStrikeButton" Content="S" MinWidth="30" Padding="5,6" Style="{StaticResource ThesisEditorToggleButtonStyle}" IsThreeState="True" Click="FormatStrike_Click" ToolTipService.ToolTip="删除线 (Ctrl+Shift+X)" AutomationProperties.Name="删除线"/>
+              <ToggleButton x:Name="FormatSuperscriptButton" Content="x²" MinWidth="30" Padding="5,6" Style="{StaticResource ThesisEditorToggleButtonStyle}" IsThreeState="True" Click="FormatSuperscript_Click" ToolTipService.ToolTip="上标" AutomationProperties.Name="上标"/>
+              <ToggleButton x:Name="FormatSubscriptButton" Content="x₂" MinWidth="30" Padding="5,6" Style="{StaticResource ThesisEditorToggleButtonStyle}" IsThreeState="True" Click="FormatSubscript_Click" ToolTipService.ToolTip="下标" AutomationProperties.Name="下标"/>
+              <ToggleButton x:Name="FormatCodeButton" Content="&lt;/&gt;" FontSize="11" FontFamily="Consolas" MinWidth="32" Padding="4,6" Style="{StaticResource ThesisEditorToggleButtonStyle}" Click="FormatCode_Click" ToolTipService.ToolTip="行内代码 (Ctrl+E)" AutomationProperties.Name="行内代码"/>
+              <Button x:Name="ClearFormatButton" Click="ClearFormat_Click" MinWidth="30" Padding="5,6" Style="{StaticResource ThesisEditorToolButtonStyle}" ToolTipService.ToolTip="清除格式 (Ctrl+Shift+Space)" AutomationProperties.Name="清除格式"><FontIcon Glyph="&#xE894;" FontSize="13"/></Button>
+              <Border Width="1" Height="20" Margin="2,0" Background="{ThemeResource ThesisRuleBrush}" VerticalAlignment="Center"/>
+              <ToggleButton x:Name="BulletListButton" Content="•" FontSize="17" MinWidth="30" Padding="5,4" Style="{StaticResource ThesisEditorToggleButtonStyle}" Click="BulletList_Click" ToolTipService.ToolTip="项目符号列表（Tab 调整层级）" AutomationProperties.Name="项目符号列表"/>
+              <ToggleButton x:Name="NumberedListButton" Content="1." MinWidth="30" Padding="5,6" Style="{StaticResource ThesisEditorToggleButtonStyle}" Click="NumberedList_Click" ToolTipService.ToolTip="编号列表（Tab 调整层级）" AutomationProperties.Name="编号列表"/>
+              <Border Width="1" Height="20" Margin="2,0" Background="{ThemeResource ThesisRuleBrush}" VerticalAlignment="Center"/>
+              <Button Click="EditorZoomOut_Click" Content="A-" FontSize="11" MinWidth="28" Padding="4,6" Style="{StaticResource ThesisEditorToolButtonStyle}" ToolTipService.ToolTip="缩小编辑字号"/>
+              <TextBlock x:Name="EditorFontSizeLabel" Text="15pt" FontSize="11" Foreground="{ThemeResource ThesisMutedBrush}" VerticalAlignment="Center" Margin="1,0"/>
+              <Button Click="EditorZoomIn_Click" Content="A+" FontSize="11" MinWidth="28" Padding="4,6" Style="{StaticResource ThesisEditorToolButtonStyle}" ToolTipService.ToolTip="放大编辑字号"/>
             </StackPanel>
           </ScrollViewer>
-          <Button x:Name="InsertObjectButton" Grid.Column="1" VerticalAlignment="Top" Foreground="{ThemeResource ThesisActionBrush}" Style="{StaticResource ThesisEditorToolButtonStyle}" ToolTipService.ToolTip="插入图片、表格或公式" AutomationProperties.Name="插入对象">
+          <Button x:Name="EditorAiButton" Grid.Column="1" VerticalAlignment="Top" Foreground="{ThemeResource ThesisAccentBrush}" Style="{StaticResource ThesisEditorToolButtonStyle}" IsEnabled="{Binding HasProject}" ToolTipService.ToolTip="AI 学术写作与改写" AutomationProperties.Name="AI 写作">
+            <StackPanel Orientation="Horizontal" Spacing="5"><FontIcon Glyph="&#xE99A;" FontSize="14"/><TextBlock Text="AI 写作" FontWeight="SemiBold"/></StackPanel>
+            <Button.Flyout>
+              <MenuFlyout>
+                <MenuFlyoutItem Text="学术润色（选中 / 本节）" Click="EditorAiPolish_Click"/>
+                <MenuFlyoutItem Text="深入扩写（选中 / 本节）" Click="EditorAiExpand_Click"/>
+                <MenuFlyoutItem Text="精简压缩（选中 / 本节）" Click="EditorAiCondense_Click"/>
+                <MenuFlyoutItem Text="逻辑与表达纠错" Click="EditorAiProofread_Click"/>
+                <MenuFlyoutItem Text="转为 LaTeX 公式块" Click="EditorAiEquation_Click"/>
+                <MenuFlyoutItem Text="整理为三线表" Click="EditorAiTable_Click"/>
+                <MenuFlyoutSeparator/>
+                <MenuFlyoutItem Text="由题目生成完整大纲" Click="AgentOutlineFromTitle_Click"/>
+                <MenuFlyoutItem Text="起草当前章节初稿" Click="AgentDraftSection_Click"/>
+                <MenuFlyoutItem Text="按大纲批量起草章节" Click="AgentDraftOutline_Click"/>
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+          <Button x:Name="InsertObjectButton" Grid.Column="2" VerticalAlignment="Top" Foreground="{ThemeResource ThesisActionBrush}" Style="{StaticResource ThesisEditorToolButtonStyle}" ToolTipService.ToolTip="插入图片、表格或公式" AutomationProperties.Name="插入对象">
             <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE710;" FontSize="14"/><TextBlock Text="插入"/></StackPanel>
             <Button.Flyout><MenuFlyout><MenuFlyoutItem Text="图片" Click="InsertImage_Click"/><MenuFlyoutItem Text="表格" Click="InsertTable_Click"/><MenuFlyoutItem Text="公式 · LaTeX" Click="InsertEquation_Click"/></MenuFlyout></Button.Flyout>
           </Button>
-          <Button x:Name="SourceModeButton" Grid.Column="2" VerticalAlignment="Top" Content="Markdown" Click="SourceMode_Click" Style="{StaticResource ThesisEditorToolButtonStyle}" ToolTipService.ToolTip="Markdown 导入 / 导出视图" AutomationProperties.Name="打开 Markdown 视图" Visibility="Collapsed"/>
+          <Button x:Name="SourceModeButton" Grid.Column="3" VerticalAlignment="Top" Content="Markdown" Click="SourceMode_Click" Style="{StaticResource ThesisEditorToolButtonStyle}" ToolTipService.ToolTip="Markdown 导入 / 导出视图" AutomationProperties.Name="打开 Markdown 视图" Visibility="Collapsed"/>
         </Grid>
         <TextBlock x:Name="EditorModeNote" Grid.Row="3" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12"/>
         <Grid Grid.Row="4">
           <Border Background="{ThemeResource ThesisPaperBrush}" BorderBrush="{ThemeResource ThesisRuleBrush}" BorderThickness="1" CornerRadius="6">
             <Grid>
-              <RichEditBox x:Name="BodyEditor" TextChanged="BodyEditor_TextChanged" SelectionChanged="BodyEditor_SelectionChanged" IsReadOnly="{Binding BodyReadOnly}" AcceptsReturn="True" TextWrapping="Wrap" FontSize="17" Padding="32,30" BorderThickness="0" Background="Transparent" Foreground="{ThemeResource ThesisInkBrush}" VerticalContentAlignment="Top" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="当前章节富文本正文"/>
+              <RichEditBox x:Name="BodyEditor" TextChanged="BodyEditor_TextChanged" SelectionChanged="BodyEditor_SelectionChanged" IsReadOnly="{Binding BodyReadOnly}" AcceptsReturn="True" TextWrapping="Wrap" FontSize="15" Padding="36,30" BorderThickness="0" Background="Transparent" Foreground="{ThemeResource ThesisInkBrush}" VerticalContentAlignment="Top" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="当前章节富文本正文"/>
               <TextBox x:Name="SourceBodyEditor" TextChanged="SourceBody_TextChanged" Visibility="Collapsed" IsReadOnly="{Binding BodyReadOnly}" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="{StaticResource ContentControlThemeFontFamily}" FontSize="15" Padding="36,32" BorderThickness="0" Background="Transparent" Foreground="{ThemeResource ThesisInkBrush}" VerticalContentAlignment="Top" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="当前章节 Markdown 源码"/>
-              <ScrollViewer x:Name="ObjectEditorScroll" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="40,26"><StackPanel x:Name="ObjectEditorPanel"/></ScrollViewer>
-              <TextBlock x:Name="EditorPlaceholder" Text="正文" IsHitTestVisible="False" Margin="36,34,32,32" Foreground="{ThemeResource ThesisMutedBrush}" TextWrapping="Wrap"/>
+              <ScrollViewer x:Name="ObjectEditorScroll" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="36,24"><StackPanel x:Name="ObjectEditorPanel"/></ScrollViewer>
+              <TextBlock x:Name="EditorPlaceholder" Text="正文（支持行首输入 # / ## / - / 1. + 空格快速排版，粘贴自动清理脏格式）" IsHitTestVisible="False" Margin="40,34,36,32" Foreground="{ThemeResource ThesisMutedBrush}" TextWrapping="Wrap"/>
             </Grid>
           </Border>
+        </Grid>
+        <Grid Grid.Row="5" ColumnSpacing="12" Padding="4,0">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <TextBlock Text="快捷输入：# / ## / - / 1. + 空格 · Tab 缩进列表 · 粘贴自动清格式" FontSize="11" Foreground="{ThemeResource ThesisMutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+          <TextBlock x:Name="EditorWordStats" Grid.Column="1" Text="本节 0 字 · 全文 0 字" FontSize="11" Foreground="{ThemeResource ThesisMutedBrush}" VerticalAlignment="Center"/>
         </Grid>
       </Grid>
       <Grid Grid.Column="2" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" Padding="18,16,18,24">
@@ -139,37 +181,114 @@
         <StackPanel Margin="0,0,0,12"><TextBlock Text="实时预览" FontWeight="SemiBold"/><TextBlock Text="内容视图 · 非分页样式" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/></StackPanel>
         <ScrollViewer Grid.Row="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="24"><StackPanel x:Name="LivePreviewBlocks" Spacing="14"/></ScrollViewer>
       </Grid>
-      <ScrollViewer Grid.Column="3" Background="{ThemeResource ThesisPaneBrush}" VerticalScrollBarVisibility="Auto">
-        <StackPanel Padding="20,22" Spacing="16">
-          <TextBlock Text="论文与模板" Style="{ThemeResource SubtitleTextBlockStyle}" />
-          <StackPanel Spacing="12">
-            <TextBox Header="论文题目" Text="{Binding Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" IsEnabled="{Binding CanEdit}" />
-            <TextBox Header="作者" Text="{Binding Author, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEdit}" />
-            <TextBox Header="中文关键词（分号分隔）" Text="{Binding Keywords, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" IsEnabled="{Binding CanEdit}" />
-            <TextBox Header="英文关键词（分号分隔）" Text="{Binding KeywordsEnglish, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" IsEnabled="{Binding CanEdit}" />
-            <Button Click="Template_Click" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTipService.ToolTip="选择 .docx 学校模板或合格论文"><TextBlock Text="{Binding TemplateLabel}" TextTrimming="CharacterEllipsis" /></Button>
-            <Expander Header="套版与检查设置" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-              <StackPanel Spacing="12">
-                <TextBlock Text="初次使用保留自动识别的校准方案，确认后可载入已绑定方案。正文变更后请重新检查绑定关系。" TextWrapping="Wrap" FontSize="12" />
-                <Button Click="Plan_Click" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"><TextBlock Text="{Binding PlanLabel}" TextTrimming="CharacterEllipsis" /></Button>
-                <Button Click="Render_Click" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"><TextBlock Text="{Binding RenderLabel}" TextTrimming="CharacterEllipsis" /></Button>
-                <Button Content="配置 WPS / Word" Click="ConfigureRender_Click" IsEnabled="{Binding CanEdit}" />
-                <Button Content="载入学校要求" Click="Rules_Click" IsEnabled="{Binding CanEdit}" />
-              </StackPanel>
-            </Expander>
+      <Grid Grid.Column="3" Background="{ThemeResource ThesisPaneBrush}" BorderBrush="{ThemeResource ThesisRuleBrush}" BorderThickness="1,0,0,0">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <Grid Padding="12,10" ColumnSpacing="6" BorderBrush="{ThemeResource ThesisRuleBrush}" BorderThickness="0,0,0,1">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Button x:Name="InspectorTabButton" Content="论文属性" Click="SwitchToInspectorPane_Click" HorizontalAlignment="Stretch" Padding="8,6" FontSize="12"/>
+          <Button x:Name="AgentTabButton" Grid.Column="1" Content="AI 助手" Click="SwitchToAgentPane_Click" HorizontalAlignment="Stretch" Padding="8,6" FontSize="12"/>
+        </Grid>
+        <ScrollViewer x:Name="InspectorPane" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+          <StackPanel Padding="20,18" Spacing="16">
+            <TextBlock Text="论文与模板" Style="{ThemeResource SubtitleTextBlockStyle}" />
+            <StackPanel Spacing="12">
+              <TextBox Header="论文题目" Text="{Binding Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" IsEnabled="{Binding CanEdit}" />
+              <TextBox Header="作者" Text="{Binding Author, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEdit}" />
+              <TextBox Header="中文关键词（分号分隔）" Text="{Binding Keywords, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" IsEnabled="{Binding CanEdit}" />
+              <TextBox Header="英文关键词（分号分隔）" Text="{Binding KeywordsEnglish, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" IsEnabled="{Binding CanEdit}" />
+              <Button Click="Template_Click" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTipService.ToolTip="选择 .docx 学校模板或合格论文"><TextBlock Text="{Binding TemplateLabel}" TextTrimming="CharacterEllipsis" /></Button>
+              <Expander Header="套版与检查设置" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="初次使用保留自动识别的校准方案，确认后可载入已绑定方案。正文变更后请重新检查绑定关系。" TextWrapping="Wrap" FontSize="12" />
+                  <Button Click="Plan_Click" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"><TextBlock Text="{Binding PlanLabel}" TextTrimming="CharacterEllipsis" /></Button>
+                  <Button Click="Render_Click" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch"><TextBlock Text="{Binding RenderLabel}" TextTrimming="CharacterEllipsis" /></Button>
+                  <Button Content="配置 WPS / Word" Click="ConfigureRender_Click" IsEnabled="{Binding CanEdit}" />
+                  <Button Content="载入学校要求" Click="Rules_Click" IsEnabled="{Binding CanEdit}" />
+                </StackPanel>
+              </Expander>
+            </StackPanel>
+            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            <TextBlock Text="检查与待确认事项" FontWeight="SemiBold" />
+            <TextBlock Text="候选成品保留模板校准和人工检查状态。修改内容后，请重新生成预览。" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <ItemsControl ItemsSource="{Binding Findings}">
+              <ItemsControl.ItemTemplate><DataTemplate><Border Padding="12" Margin="0,0,0,8" CornerRadius="6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"><TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" IsTextSelectionEnabled="True" /></Border></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="打开 Word" Click="OpenDocument_Click" />
+              <Button Content="打开 PDF" Click="OpenPdf_Click" />
+            </StackPanel>
           </StackPanel>
-          <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-          <TextBlock Text="检查与待确认事项" FontWeight="SemiBold" />
-          <TextBlock Text="候选成品保留模板校准和人工检查状态。修改内容后，请重新生成预览。" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-          <ItemsControl ItemsSource="{Binding Findings}">
-            <ItemsControl.ItemTemplate><DataTemplate><Border Padding="12" Margin="0,0,0,8" CornerRadius="6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"><TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" IsTextSelectionEnabled="True" /></Border></DataTemplate></ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Content="打开 Word" Click="OpenDocument_Click" />
-            <Button Content="打开 PDF" Click="OpenPdf_Click" />
-          </StackPanel>
-        </StackPanel>
-      </ScrollViewer>
+        </ScrollViewer>
+        <Grid x:Name="AgentPane" Grid.Row="1" Visibility="Collapsed">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+          <Grid Padding="12,10,12,6" ColumnSpacing="4">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <ComboBox x:Name="AgentSessionSelector" HorizontalAlignment="Stretch" PlaceholderText="当前对话" SelectionChanged="AgentSession_SelectionChanged"/>
+            <Button Grid.Column="1" Click="AgentNewSession_Click" Padding="8,6" ToolTipService.ToolTip="新建对话"><FontIcon Glyph="&#xE710;" FontSize="13"/></Button>
+            <Button Grid.Column="2" Click="AgentDeleteSession_Click" Padding="8,6" ToolTipService.ToolTip="删除当前对话"><FontIcon Glyph="&#xE74D;" FontSize="13"/></Button>
+            <Button Grid.Column="3" Click="AgentMemory_Click" Padding="8,6" ToolTipService.ToolTip="查看项目长期记忆（术语与偏好）"><FontIcon Glyph="&#xE82D;" FontSize="13"/></Button>
+            <Button Grid.Column="4" Click="OpenSettings_Click" Padding="8,6" ToolTipService.ToolTip="配置 DeepSeek API 与模型"><FontIcon Glyph="&#xE713;" FontSize="13"/></Button>
+          </Grid>
+          <ScrollViewer Grid.Row="1" Padding="12,4,12,8" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Content="题目生大纲" Click="AgentOutlineFromTitle_Click" Padding="10,5" FontSize="12" ToolTipService.ToolTip="根据当前论文题目规划完整章节大纲"/>
+              <Button Content="起草本章" Click="AgentDraftSection_Click" Padding="10,5" FontSize="12" ToolTipService.ToolTip="起草当前选中章节的学术初稿"/>
+              <Button Content="按大纲起草" Click="AgentDraftOutline_Click" Padding="10,5" FontSize="12" ToolTipService.ToolTip="按当前大纲顺序批量起草空白章节"/>
+              <Button Content="导师批注" Click="AgentAdvisorComments_Click" Padding="10,5" FontSize="12" ToolTipService.ToolTip="粘贴导师或审稿意见生成对应修订提案"/>
+            </StackPanel>
+          </ScrollViewer>
+          <Border x:Name="AgentTaskPlanBorder" Grid.Row="2" Visibility="Collapsed" Margin="12,0,12,8" Padding="10,8" CornerRadius="6" Background="{ThemeResource ThesisPaperBrush}" BorderBrush="{ThemeResource ThesisRuleBrush}" BorderThickness="1">
+            <StackPanel Spacing="6">
+              <TextBlock Text="任务规划" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource ThesisAccentBrush}"/>
+              <StackPanel x:Name="AgentTaskPlanList" Spacing="4"/>
+            </StackPanel>
+          </Border>
+          <ScrollViewer x:Name="AgentMessagesScroll" Grid.Row="3" Padding="12,4,12,12" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="12">
+              <Border x:Name="AgentEmptyHint" Padding="14" CornerRadius="8" Background="{ThemeResource ThesisPaperBrush}" BorderBrush="{ThemeResource ThesisRuleBrush}" BorderThickness="1">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="论文 AI 协作工作流" FontWeight="SemiBold" FontSize="14"/>
+                  <TextBlock Text="1. 在「设置」填入 DeepSeek API Key（默认 DeepSeek-V4.1-Flash）&#x0A;2. 点击「题目生大纲」生成完整章节结构并审阅应用&#x0A;3. 点击「起草本章」或「按大纲起草」生成可逐项微调的学术初稿&#x0A;4. 所有改写均以差异提案呈现，人工确认后写入并自动备份快照" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource ThesisMutedBrush}"/>
+                </StackPanel>
+              </Border>
+              <StackPanel x:Name="AgentMessagesPanel" Spacing="12"/>
+              <Border x:Name="AgentLiveCard" Visibility="Collapsed" Padding="12" CornerRadius="8" Background="{ThemeResource ThesisPaperBrush}" BorderBrush="{ThemeResource ThesisAccentBrush}" BorderThickness="1">
+                <StackPanel Spacing="8">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ProgressRing Width="16" Height="16" IsActive="True"/>
+                    <TextBlock Text="DeepSeek 正在思考与执行…" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource ThesisAccentBrush}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <Expander x:Name="AgentLiveReasoningExpander" Header="实时思考过程" IsExpanded="False" Visibility="Collapsed" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <TextBlock x:Name="AgentLiveReasoningText" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource ThesisMutedBrush}" IsTextSelectionEnabled="True"/>
+                  </Expander>
+                  <StackPanel x:Name="AgentLiveToolsPanel" Spacing="4"/>
+                  <TextBlock x:Name="AgentLiveContentText" FontSize="13" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                  <StackPanel x:Name="AgentLiveProposalsPanel" Spacing="8"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+          <Border Grid.Row="4" Padding="12,10" Background="{ThemeResource ThesisPaperBrush}" BorderBrush="{ThemeResource ThesisRuleBrush}" BorderThickness="0,1,0,0">
+            <StackPanel Spacing="8">
+              <TextBlock x:Name="AgentContextPill" Text="上下文：当前章节" FontSize="11" Foreground="{ThemeResource ThesisAccentBrush}" TextTrimming="CharacterEllipsis"/>
+              <TextBlock x:Name="AgentStatusLine" Text="{Binding AgentStatusText}" FontSize="11" Foreground="{ThemeResource ThesisMutedBrush}" TextWrapping="Wrap"/>
+              <TextBox x:Name="AgentPromptInput" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="140" ScrollViewer.VerticalScrollBarVisibility="Auto" PlaceholderText="输入写作或修订需求（Ctrl+Enter 发送）" PreviewKeyDown="AgentPromptInput_PreviewKeyDown"/>
+              <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock x:Name="AgentUsageLine" Text="{Binding AgentUsageSummary}" FontSize="11" Foreground="{ThemeResource ThesisMutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <Button x:Name="AgentCancelButton" Grid.Column="1" Content="停止" Click="AgentCancel_Click" Visibility="Collapsed" Padding="10,5"/>
+                <Button x:Name="AgentSendButton" Grid.Column="2" Content="发送" Click="AgentSend_Click" Style="{StaticResource ThesisPrimaryButtonStyle}" Padding="14,5"/>
+              </Grid>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Grid>
     </Grid>
     <ScrollViewer x:Name="HomePanel" Grid.Row="2" Visibility="Collapsed" Background="{ThemeResource ThesisCanvasBrush}">
       <StackPanel Width="1040" MaxWidth="{Binding ActualWidth, ElementName=HomePanel}" HorizontalAlignment="Left" Padding="32,24,32,32" Spacing="24">
@@ -182,6 +301,7 @@
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <Button Content="新建论文" Click="New_Click" Style="{StaticResource ThesisPrimaryButtonStyle}" Padding="18,9"/>
             <Button Content="打开项目" Click="Open_Click" Padding="16,9"/>
+            <Button Content="配置 DeepSeek AI" Click="OpenSettings_Click" Padding="14,9"/>
           </StackPanel>
         </Grid>
         <Border Height="1" Background="{ThemeResource ThesisRuleBrush}"/>
@@ -221,7 +341,7 @@
         <CheckBox x:Name="RoleConfirmed" Content="我已核对该规则及其识别样本"/>
         <Border Background="White" BorderBrush="LightGray" BorderThickness="1" CornerRadius="8" Padding="24"><TextBlock x:Name="RoleSample" Foreground="Black" TextWrapping="Wrap" Text="排版样例：论文的内容、结构与格式。"/></Border>
         <Expander Header="页面设置" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"><StackPanel Spacing="10"><CheckBox x:Name="ApplyMargins" Content="将以下页边距应用于所有节"/><NumberBox x:Name="MarginTop" Header="上（毫米）" Minimum="0" Maximum="80"/><NumberBox x:Name="MarginBottom" Header="下（毫米）" Minimum="0" Maximum="80"/><NumberBox x:Name="MarginLeft" Header="左（毫米）" Minimum="0" Maximum="80"/><NumberBox x:Name="MarginRight" Header="右（毫米）" Minimum="0" Maximum="80"/></StackPanel></Expander>
-        <Expander Header="封面与学校要求" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"><StackPanel Spacing="14"><StackPanel Orientation="Horizontal" Spacing="12"><Button Content="编辑封面字段" Click="CoverFields_Click"/><Button Content="编辑内容要求" Click="Requirements_Click"/></StackPanel><TextBlock Text="先核对正文和标题的字体、行距，再检查封面、目录与学校要求。格式调整后点击“保存并应用”。" TextWrapping="Wrap"/></StackPanel></Expander>
+        <Expander Header="封面与学校要求" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"><StackPanel Spacing="14"><StackPanel Orientation="Horizontal" Spacing="12"><Button Content="编辑封面字段" Click="CoverFields_Click"/><Button Content="编辑内容要求" Click="Requirements_Click"/><Button Content="AI 提取学校要求" Click="AiExtractRequirements_Click" IsEnabled="{Binding CanEdit}"/></StackPanel><TextBlock Text="先核对正文和标题的字体、行距，再检查封面、目录与学校要求。格式调整后点击“保存并应用”。" TextWrapping="Wrap"/></StackPanel></Expander>
         <TextBlock x:Name="TemplateReviewSummary" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
         <Expander Header="查看识别详情" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"><TextBlock x:Name="TemplateNotes" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/></Expander>
       </StackPanel></ScrollViewer>
@@ -236,7 +356,7 @@
     </Grid>
     <Grid x:Name="ChecksPanel" Grid.Row="2" Padding="32" RowSpacing="16" Visibility="Collapsed"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <StackPanel Spacing="4"><TextBlock Text="内容与模板预检" Style="{ThemeResource SubtitleTextBlockStyle}"/><TextBlock Text="按严重程度列出问题；模板规则可直接跳转到对应设置。" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/></StackPanel>
+        <StackPanel Spacing="4"><TextBlock Text="内容与模板预检" Style="{ThemeResource SubtitleTextBlockStyle}"/><TextBlock Text="按严重程度列出问题；模板规则可直接跳转到对应设置，正文问题可交由 AI 协助修复。" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/></StackPanel>
         <Button Grid.Column="1" Content="重新检查" Click="Check_Click" IsEnabled="{Binding CanEdit}" VerticalAlignment="Center"/>
       </Grid>
       <Grid Grid.Row="1">
@@ -244,10 +364,11 @@
           <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,0,8"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style></ListView.ItemContainerStyle>
           <ListView.ItemTemplate><DataTemplate>
             <Border Padding="16" CornerRadius="6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-              <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <Grid ColumnSpacing="14"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <Border Width="4" CornerRadius="2" Background="{ThemeResource ThesisAccentBrush}"/>
                 <StackPanel Grid.Column="1" Spacing="6"><Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Grid.Column="1" Text="{Binding SeverityLabel}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/></Grid><TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" IsTextSelectionEnabled="True"/></StackPanel>
-                <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+                <Button Grid.Column="2" Content="AI 修复" Tag="{Binding}" Click="FixIssueWithAi_Click" VerticalAlignment="Center" Padding="10,5" FontSize="12"/>
+                <FontIcon Grid.Column="3" Glyph="&#xE76C;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
               </Grid>
             </Border>
           </DataTemplate></ListView.ItemTemplate>
@@ -264,6 +385,92 @@
       <Grid RowSpacing="14"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><TextBlock Text="版本与恢复" Style="{ThemeResource SubtitleTextBlockStyle}"/><Button Grid.Row="1" Content="恢复未保存记录" Click="Recover_Click" IsEnabled="{Binding HasRecovery}"/><ListView x:Name="VersionList" Grid.Row="2" ItemsSource="{Binding Versions}" SelectionChanged="Version_SelectionChanged"><ListView.ItemTemplate><DataTemplate><StackPanel Padding="8"><TextBlock Text="{Binding CreatedAt}"/><TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/></StackPanel></DataTemplate></ListView.ItemTemplate></ListView><Button Grid.Row="3" Content="恢复选中版本" Click="RestoreVersion_Click"/></Grid>
       <TextBox x:Name="HistoryBefore" Grid.Column="1" Header="选中的历史内容" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"/><TextBox x:Name="HistoryAfter" Grid.Column="2" Header="当前内容" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
     </Grid>
+    <ScrollViewer x:Name="SettingsPanel" Grid.Row="2" Visibility="Collapsed" Background="{ThemeResource ThesisCanvasBrush}">
+      <StackPanel MaxWidth="860" HorizontalAlignment="Left" Padding="32,12,32,40" Spacing="20">
+        <Border Padding="24" CornerRadius="8" Background="{ThemeResource ThesisPaperBrush}" BorderBrush="{ThemeResource ThesisRuleBrush}" BorderThickness="1">
+          <StackPanel Spacing="16">
+            <StackPanel Spacing="4">
+              <TextBlock Text="AI 写作助手 · DeepSeek 与模型接入" FontSize="18" FontWeight="SemiBold"/>
+              <TextBlock Text="默认推荐 DeepSeek-V4.1-Flash（deepseek-flash，1M 上下文 + 深度思考 + 工具调用 + 自动前缀缓存）。API Key 仅使用 Windows DPAPI 加密存储在当前用户目录，绝不写入论文项目文件。" FontSize="12" Foreground="{ThemeResource ThesisMutedBrush}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <Grid ColumnSpacing="14">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <ComboBox x:Name="SettingsAiProvider" Header="服务商" HorizontalAlignment="Stretch" SelectionChanged="SettingsAiProvider_SelectionChanged">
+                <ComboBoxItem Content="DeepSeek 官方 API（推荐）" Tag="deepseek"/>
+                <ComboBoxItem Content="OpenAI 兼容接口（自定义）" Tag="custom"/>
+              </ComboBox>
+              <ComboBox x:Name="SettingsAiModelPreset" Grid.Column="1" Header="模型预设" HorizontalAlignment="Stretch" SelectionChanged="SettingsAiModelPreset_SelectionChanged">
+                <ComboBoxItem Content="deepseek-flash（DeepSeek-V4.1-Flash · 推荐）" Tag="deepseek-flash"/>
+                <ComboBoxItem Content="deepseek-v4-pro（DeepSeek-V4-Pro · 旗舰）" Tag="deepseek-v4-pro"/>
+                <ComboBoxItem Content="deepseek-chat（兼容对话）" Tag="deepseek-chat"/>
+                <ComboBoxItem Content="deepseek-reasoner（兼容推理）" Tag="deepseek-reasoner"/>
+                <ComboBoxItem Content="自定义模型 ID" Tag="custom"/>
+              </ComboBox>
+            </Grid>
+            <Grid ColumnSpacing="14">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <TextBox x:Name="SettingsAiModelId" Header="模型 ID" PlaceholderText="例如 deepseek-flash"/>
+              <TextBox x:Name="SettingsAiBaseUrl" Grid.Column="1" Header="API Base URL" PlaceholderText="https://api.deepseek.com"/>
+            </Grid>
+            <Grid ColumnSpacing="12">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <PasswordBox x:Name="SettingsAiApiKey" Header="API Key（留空则保留已保存密钥或读取 DEEPSEEK_API_KEY 环境变量）" PlaceholderText="sk-..."/>
+              <Button Grid.Column="1" Content="清除已保存密钥" Click="SettingsClearApiKey_Click" VerticalAlignment="Bottom"/>
+            </Grid>
+            <TextBlock x:Name="SettingsApiKeyStatus" FontSize="12" Foreground="{ThemeResource ThesisAccentBrush}"/>
+            <Grid ColumnSpacing="14">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <ToggleSwitch x:Name="SettingsAiThinking" Header="深度思考模式" OnContent="开启" OffContent="关闭" IsOn="True"/>
+              <ComboBox x:Name="SettingsAiEffort" Grid.Column="1" Header="推理强度（Effort）" HorizontalAlignment="Stretch">
+                <ComboBoxItem Content="low（轻度思考）" Tag="low"/>
+                <ComboBoxItem Content="medium（均衡）" Tag="medium"/>
+                <ComboBoxItem Content="high（深度学术推理 · 推荐）" Tag="high"/>
+                <ComboBoxItem Content="max（最高深度）" Tag="max"/>
+              </ComboBox>
+              <NumberBox x:Name="SettingsAiMaxSteps" Grid.Column="2" Header="单轮最大工具步数" Minimum="1" Maximum="24" Value="12" SpinButtonPlacementMode="Inline"/>
+              <NumberBox x:Name="SettingsAiTimeout" Grid.Column="3" Header="请求超时（秒）" Minimum="15" Maximum="600" Value="180" SpinButtonPlacementMode="Inline"/>
+            </Grid>
+            <StackPanel Spacing="6">
+              <CheckBox x:Name="SettingsAiAutoContext" Content="对话时自动附带当前章节与选中文本作为上下文" IsChecked="True"/>
+              <CheckBox x:Name="SettingsAiReadTools" Content="允许 Agent 调用只读检查工具（读取论文大纲、章节正文、模板规则与 LaTeX 校验）" IsChecked="True"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Content="保存 AI 设置" Click="SettingsSaveAi_Click" Style="{StaticResource ThesisPrimaryButtonStyle}"/>
+              <Button x:Name="SettingsTestAiButton" Content="测试连接" Click="SettingsTestAi_Click"/>
+              <ProgressRing x:Name="SettingsTestProgress" Width="20" Height="20" IsActive="False" Visibility="Collapsed" VerticalAlignment="Center"/>
+            </StackPanel>
+            <InfoBar x:Name="SettingsAiFeedback" IsOpen="False" IsClosable="True"/>
+          </StackPanel>
+        </Border>
+        <Border Padding="24" CornerRadius="8" Background="{ThemeResource ThesisPaperBrush}" BorderBrush="{ThemeResource ThesisRuleBrush}" BorderThickness="1">
+          <StackPanel Spacing="14">
+            <TextBlock Text="写作编辑器与外观" FontSize="18" FontWeight="SemiBold"/>
+            <Grid ColumnSpacing="16">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <StackPanel Spacing="6">
+                <TextBlock x:Name="SettingsEditorFontValue" Text="正文编辑字号：15pt" FontSize="13"/>
+                <Slider x:Name="SettingsEditorFontSlider" Minimum="12" Maximum="26" StepFrequency="1" Value="15" ValueChanged="SettingsEditorFontSlider_ValueChanged"/>
+              </StackPanel>
+              <ComboBox x:Name="SettingsThemeCombo" Grid.Column="1" Header="界面主题" HorizontalAlignment="Stretch" SelectionChanged="SettingsThemeCombo_SelectionChanged">
+                <ComboBoxItem Content="跟随系统" Tag="Default"/>
+                <ComboBoxItem Content="浅色纸张" Tag="Light"/>
+                <ComboBoxItem Content="深色护眼" Tag="Dark"/>
+              </ComboBox>
+            </Grid>
+          </StackPanel>
+        </Border>
+        <Border Padding="24" CornerRadius="8" Background="{ThemeResource ThesisPaperBrush}" BorderBrush="{ThemeResource ThesisRuleBrush}" BorderThickness="1">
+          <StackPanel Spacing="12">
+            <TextBlock Text="排版引擎与系统诊断" FontSize="18" FontWeight="SemiBold"/>
+            <TextBlock Text="日常编辑与快速预览不依赖 Office；最终导出校样 PDF 时调用本机 WPS 或 Microsoft Word 更新目录和分页。" FontSize="12" Foreground="{ThemeResource ThesisMutedBrush}" TextWrapping="Wrap"/>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Content="配置当前项目 WPS / Word 引擎" Click="ConfigureRender_Click" IsEnabled="{Binding CanEdit}"/>
+              <Button Content="查看运行环境诊断" Click="Diagnostics_Click"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
       </Grid>
     </NavigationView>
     <Grid x:Name="StatusStrip" Grid.Row="2" Height="36" Padding="18,0" ColumnSpacing="12" Background="{ThemeResource ThesisPaperBrush}" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource ThesisRuleBrush}">

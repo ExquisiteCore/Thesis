@@ -144,6 +144,17 @@ public sealed partial class MainWindow
             }
             await ShowPdfAsync(Path.Combine(directory, "preview.pdf"));
             Require(pdfPreview?.PageCount == 1 && PreviewBlocks.Children.OfType<Microsoft.UI.Xaml.Controls.Image>().Any(), "Windows 原生 PDF 页面显示");
+            ShowPage("write");
+            ShowRightPane("agent", ensureVisible: true);
+            Root.UpdateLayout(); await Task.Delay(120);
+            Require(AgentPane.Visibility == Visibility.Visible && InspectorPane.Visibility == Visibility.Collapsed && InspectorColumn.Width.Value >= 360, "右侧 AI 助手抽屉可切换并展开");
+            await CaptureSmokeAsync(directory, "writing-agent");
+            ShowPage("settings");
+            Root.UpdateLayout(); await Task.Delay(120);
+            Require(SettingsPanel.Visibility == Visibility.Visible && SettingsAiModelId.Text == "deepseek-flash" && SettingsAiThinking.IsOn, "设置页默认预置 DeepSeek-V4.1-Flash 与深度思考模式");
+            await CaptureSmokeAsync(directory, "settings");
+            ShowPage("write");
+            ShowRightPane("inspector", ensureVisible: true);
             for (var i = 0; i < 3 && Root.RequestedTheme != ElementTheme.Dark; i++) Theme_Click(this, new RoutedEventArgs());
             Inspector_Click(this, new RoutedEventArgs());
             Require(Root.RequestedTheme == ElementTheme.Dark, "深色主题切换生效");

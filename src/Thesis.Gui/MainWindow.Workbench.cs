@@ -20,6 +20,8 @@ public sealed partial class MainWindow
         if (Enum.TryParse<ElementTheme>(viewModel.Preferences.Theme, out var theme)) Root.RequestedTheme = theme;
         ShowPage("home");
         InitializeEditor();
+        InitializeSettings();
+        InitializeAgent();
         viewModel.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName is null or nameof(WorkspaceViewModel.CanCancelTask))
@@ -66,7 +68,10 @@ public sealed partial class MainWindow
     {
         currentPage = page;
         PageHeader.Visibility = page == "write" ? Visibility.Collapsed : Visibility.Visible;
-        NavigationMenu.SelectedItem = NavigationMenu.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(item => (string)item.Tag == page);
+        NavigationMenu.SelectedItem = NavigationMenu.MenuItems
+            .Concat(NavigationMenu.FooterMenuItems)
+            .OfType<NavigationViewItem>()
+            .FirstOrDefault(item => (string)item.Tag == page);
         (PageHeading.Text, PageDescription.Text) = page switch
         {
             "write" => ("写作", "组织大纲，专注当前章节。"),
@@ -74,10 +79,13 @@ public sealed partial class MainWindow
             "preview" => ("快速预览", "查看内容和主要样式；最终分页以导出的 PDF 为准。"),
             "checks" => ("检查", "逐项定位需要完善或确认的内容。"),
             "history" => ("历史", "对照之前的版本，找回需要的内容。"),
+            "settings" => ("设置", "配置 DeepSeek AI 写作助手、编辑器偏好与排版环境。"),
             _ => ("首页", "开始新的论文，或继续上次的写作。")
         };
-        foreach (var (element, name) in new (FrameworkElement, string)[] { (HomePanel, "home"), (WorkspaceGrid, "write"), (TemplatePanel, "template"), (PreviewPanel, "preview"), (ChecksPanel, "checks"), (HistoryPanel, "history") })
+        foreach (var (element, name) in new (FrameworkElement, string)[] { (HomePanel, "home"), (WorkspaceGrid, "write"), (TemplatePanel, "template"), (PreviewPanel, "preview"), (ChecksPanel, "checks"), (HistoryPanel, "history"), (SettingsPanel, "settings") })
             element.Visibility = name == page ? Visibility.Visible : Visibility.Collapsed;
+        if (page == "settings") LoadSettingsUi();
+        if (page == "write") UpdateWritingPanes();
         if (page == "template" && (editingDesign is null || editingDesign.Id != viewModel.Design?.Id || editingDesign.SourcePath != viewModel.Design?.SourcePath)) LoadTemplateEditor();
         if (page == "history") { viewModel.RefreshHistory(); HistoryAfter.Text = viewModel.CurrentText; }
     }

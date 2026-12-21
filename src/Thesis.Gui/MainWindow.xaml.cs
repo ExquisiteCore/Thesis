@@ -80,9 +80,9 @@ public sealed partial class MainWindow : Window, IDisposable
         saveTimer.Stop();
         try
         {
-            if (viewModel.IsBusy)
+            if (viewModel.IsBusy || viewModel.IsAgentRunning)
             {
-                await DialogAsync("任务仍在处理", "请等待任务结束，或点击取消任务后再关闭窗口。", null);
+                await DialogAsync("任务仍在处理", "请等待当前任务或 AI 生成结束，或点击停止后再关闭窗口。", null);
                 return;
             }
             await viewModel.SaveAsync();
@@ -258,6 +258,7 @@ public sealed partial class MainWindow : Window, IDisposable
         if (disposed) return;
         disposed = true;
         saveTimer.Stop();
+        editorSyncTimer?.Stop();
         externalTimer?.Stop();
         previewTimer?.Stop();
         previewJob?.Cancel();
