@@ -83,9 +83,59 @@ public sealed class AgentMessage
     public string? ToolName { get; set; }
     public List<AgentToolTrace> ToolTraces { get; set; } = [];
     public List<AgentEditProposal> Proposals { get; set; } = [];
+    public AgentCriticReport? CriticReport { get; set; }
     public AiUsageStats? Usage { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
+
+public sealed class AgentCriticReport
+{
+    public string Summary { get; set; } = "";
+    public List<string> Strengths { get; set; } = [];
+    public List<string> Issues { get; set; } = [];
+    public string SuggestedNextStep { get; set; } = "";
+}
+
+public sealed class LiteratureLibraryIndex
+{
+    public string SchemaVersion { get; set; } = "1.0";
+    public List<LiteratureDocument> Documents { get; set; } = [];
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class LiteratureDocument
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
+    public string FileName { get; set; } = "";
+    public string RelativePath { get; set; } = "";
+    public string Sha256 { get; set; } = "";
+    public string Format { get; set; } = "pdf"; // pdf | bib | txt | md
+    public string Title { get; set; } = "";
+    public string Authors { get; set; } = "";
+    public string Year { get; set; } = "";
+    public string Venue { get; set; } = "";
+    public string CitationGb7714 { get; set; } = "";
+    public int PageCount { get; set; }
+    public List<LiteraturePageChunk> Chunks { get; set; } = [];
+    public DateTimeOffset ImportedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class LiteraturePageChunk
+{
+    public int Page { get; set; }
+    public int ChunkIndex { get; set; }
+    public string Text { get; set; } = "";
+}
+
+public sealed record LiteratureSearchHit(
+    string DocumentId,
+    string Title,
+    string CitationGb7714,
+    int Page,
+    double Score,
+    string Excerpt);
+
+public sealed record AgentDiffLine(string Kind, string Text); // unchanged | removed | added
 
 public sealed class AgentSessionDocument
 {

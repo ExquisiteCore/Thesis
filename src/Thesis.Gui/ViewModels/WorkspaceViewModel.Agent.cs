@@ -10,6 +10,7 @@ public sealed partial class WorkspaceViewModel
     private ILlmClient? llmClient;
     private bool ownsLlmClient;
     private IAiSecretStore? secretStore;
+    private ICnkiSearchBridge? cnkiBridge;
     private CancellationTokenSource? agentJob;
     private bool agentRunning;
     private string agentStreamingReasoning = "";
@@ -23,6 +24,7 @@ public sealed partial class WorkspaceViewModel
     public ObservableCollection<AgentTaskStep> AgentTaskPlan { get; } = [];
     public ObservableCollection<AgentToolTrace> LiveToolTraces { get; } = [];
     public ObservableCollection<AgentEditProposal> LiveProposals { get; } = [];
+    public ObservableCollection<LiteratureDocument> Literature { get; } = [];
     public AgentSessionDocument? CurrentAgentSession { get; private set; }
     public ThesisAgentMemory AgentMemory { get; private set; } = new();
 
@@ -109,7 +111,10 @@ public sealed partial class WorkspaceViewModel
         }
     }
 
-    public void ConfigureAgentRuntime(ILlmClient? customClient = null, IAiSecretStore? customSecretStore = null)
+    public void ConfigureAgentRuntime(
+        ILlmClient? customClient = null,
+        IAiSecretStore? customSecretStore = null,
+        ICnkiSearchBridge? customCnkiBridge = null)
     {
         if (customClient is not null)
         {
@@ -118,8 +123,88 @@ public sealed partial class WorkspaceViewModel
             ownsLlmClient = false;
         }
         if (customSecretStore is not null) secretStore = customSecretStore;
+        if (customCnkiBridge is not null) cnkiBridge = customCnkiBridge;
         Notify(nameof(HasEffectiveApiKey));
         Notify(nameof(ApiKeySourceLabel));
+    }
+
+    private ICnkiSearchBridge CnkiBridge => cnkiBridge ??= new ProcessCnkiSearchBridge();
+
+    public Task<(bool Available, string VersionOrError)> ProbeCnkiAsync(CancellationToken cancellationToken = default) =>
+        CnkiBridge.ProbeAsync(cancellationToken);
+
+    public Task<CnkiSearchOutcome> SearchCnkiAsync(CnkiSearchRequest request, CancellationToken cancellationToken = default) =>
+        CnkiBridge.SearchAsync(request, cancellationToken);
+
+    public Task<CnkiDetailOutcome> GetCnkiDetailAsync(string paperUrl, CancellationToken cancellationToken = default) =>
+        CnkiBridge.GetDetailAsync(paperUrl, cancellationToken);
+
+    public async Task<IReadOnlyList<LiteratureDocument>> ImportLiteratureAsync(string sourcePath)
+    {
+        if (opened is null) throw new InvalidOperationException("请先打开论文项目。");
+        var imported = await Task.Run(() => LiteratureLibraryStore.Import(opened, sourcePath));
+        RefreshLiteratureList();
+        AgentStatusText = $"已导入 {imported.Count} 篇文献资料，Agent 写作时可直接检索并生成真实引文。";
+        AgentStateChanged?.Invoke(this, EventArgs.Empty);
+        return imported;
+    }
+
+    public LiteratureDocument? SaveCnkiPaperToLibrary(CnkiPaperEntry entry, string? abstractText = null)
+    {
+        if (opened is null) return null;
+        var saved = LiteratureLibraryStore.AddOrUpdateFromCnki(
+            opened, entry.Title, entry.Authors, entry.Year, entry.Source, entry.Citation, abstractText, entry.Url);
+        RefreshLiteratureList();
+        AgentStatusText = $"已收藏知网论文《{saved.Title}》到本地文献库。";
+        AgentStateChanged?.Invoke(this, EventArgs.Empty);
+        return saved;
+    }
+
+    public void UpdateLiteratureMetadata(string documentId, string title, string authors, string year, string venue, string? citation = null)
+    {
+        if (opened is null) return;
+        if (LiteratureLibraryStore.UpdateMetadata(opened, documentId, title, authors, year, venue, citation))
+        {
+            RefreshLiteratureList();
+            AgentStateChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public void RemoveLiterature(string documentId)
+    {
+        if (opened is null) return;
+        if (LiteratureLibraryStore.Remove(opened, documentId))
+        {
+            RefreshLiteratureList();
+            AgentStateChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public async Task AppendCitationToReferencesAsync(string citation)
+    {
+        if (opened is null || string.IsNullOrWhiteSpace(citation)) return;
+        var clean = citation.Trim();
+        if (opened.Document.Content.References.Contains(clean, StringComparer.OrdinalIgnoreCase))
+        {
+            AgentStatusText = "该条参考文献已在论文参考文献列表中。";
+            return;
+        }
+        await SaveAsync();
+        ProjectHistoryStore.Checkpoint(opened);
+        Remember();
+        opened.Document.Content.References.Add(clean);
+        Changed();
+        NotifyAll();
+        ContentReloaded?.Invoke(this, EventArgs.Empty);
+        await SaveAsync();
+        AgentStatusText = "已将规范引文添加到「参考文献」章节。";
+        Status = AgentStatusText;
+    }
+
+    public (string BeforeFull, string AfterFull, IReadOnlyList<AgentDiffLine> Lines) ComputeProposalDiff(AgentEditProposal proposal)
+    {
+        var (before, after) = AgentProposalDiff.BuildFullComparison(opened?.Document, Design, proposal);
+        return (before, after, AgentProposalDiff.ComputeLineDiff(before, after));
     }
 
     public void SaveAiSettings(AiProviderSettings settings, string? newApiKey = null, bool clearStoredKey = false)
@@ -162,6 +247,7 @@ public sealed partial class WorkspaceViewModel
         AgentTaskPlan.Clear();
         LiveToolTraces.Clear();
         LiveProposals.Clear();
+        Literature.Clear();
         CurrentAgentSession = null;
         AgentMemory = new ThesisAgentMemory();
         if (opened is null)
@@ -173,6 +259,7 @@ public sealed partial class WorkspaceViewModel
         }
 
         AgentMemory = AgentMemoryStore.Load(opened);
+        RefreshLiteratureList();
         foreach (var summary in AgentSessionStore.List(opened)) AgentSessions.Add(summary);
         if (AgentSessions.Count > 0)
         {
@@ -255,7 +342,13 @@ public sealed partial class WorkspaceViewModel
     }
 
     public Task<AgentTurnResult?> DraftPaperFromOutlineAsync(string? extraGuidance = null) =>
-        SendAgentPromptAsync(ThesisAgentPrompts.DraftPaperFromOutline(extraGuidance));
+        SendAgentPromptAsync(ThesisAgentPrompts.DraftPaperFromOutline(extraGuidance), runCriticOnProposals: true);
+
+    public Task<AgentTurnResult?> CritiquePaperWithAiAsync() =>
+        SendAgentPromptAsync(ThesisAgentPrompts.CritiquePaper(), runCriticOnProposals: true, forceCritic: true);
+
+    public Task<AgentTurnResult?> AuditLayoutWithAiAsync() =>
+        SendAgentPromptAsync(ThesisAgentPrompts.AuditPdfLayout());
 
     public Task<AgentTurnResult?> RunInlineAiActionAsync(string action, string? selectionText = null)
     {
@@ -270,9 +363,13 @@ public sealed partial class WorkspaceViewModel
         SendAgentPromptAsync(ThesisAgentPrompts.ExtractTemplateRequirements());
 
     public Task<AgentTurnResult?> ReviewAdvisorCommentsWithAiAsync(string comments) =>
-        SendAgentPromptAsync(ThesisAgentPrompts.ApplyReviewerComments(comments));
+        SendAgentPromptAsync(ThesisAgentPrompts.ApplyReviewerComments(comments), runCriticOnProposals: true);
 
-    public async Task<AgentTurnResult?> SendAgentPromptAsync(string prompt, string? selectionText = null)
+    public async Task<AgentTurnResult?> SendAgentPromptAsync(
+        string prompt,
+        string? selectionText = null,
+        bool runCriticOnProposals = false,
+        bool forceCritic = false)
     {
         if (opened is null || IsAgentRunning || string.IsNullOrWhiteSpace(prompt)) return null;
         var apiKey = SecretStore.ResolveEffectiveApiKey(Preferences.Ai, out _);
@@ -304,7 +401,7 @@ public sealed partial class WorkspaceViewModel
 
         try
         {
-            var orchestrator = new ThesisAgentOrchestrator(LlmClient);
+            var orchestrator = new ThesisAgentOrchestrator(LlmClient, cnkiBridge: CnkiBridge);
             var callbacks = new AgentTurnCallbacks
             {
                 OnReasoningDelta = delta => PostUi(() =>
@@ -345,6 +442,8 @@ public sealed partial class WorkspaceViewModel
                     AgentMemory = memory;
                     Notify(nameof(AgentMemorySummary));
                 }),
+                OnLiteratureUpdated = () => PostUi(RefreshLiteratureList),
+                OnCriticCompleted = _ => PostUi(() => AgentStatusText = "答辩评审审校（Academic Critic）已完成。"),
                 OnUsageUpdated = _ => PostUi(() => Notify(nameof(AgentUsageSummary)))
             };
 
@@ -358,7 +457,10 @@ public sealed partial class WorkspaceViewModel
                 activeNode,
                 selectionText,
                 callbacks,
-                agentJob.Token), agentJob.Token);
+                latestPdfPath: PdfPath,
+                runCriticOnProposals: runCriticOnProposals,
+                forceCritic: forceCritic,
+                cancellationToken: agentJob.Token), agentJob.Token);
 
             AgentSessionStore.Save(opened, CurrentAgentSession);
             RefreshAgentSessionList();
@@ -398,21 +500,38 @@ public sealed partial class WorkspaceViewModel
         AgentStatusText = "正在取消 AI 任务…";
     }
 
-    public async Task<ProposalApplyOutcome> ApplyAgentProposalAsync(AgentEditProposal proposal, bool ignoreStaleCheck = false)
+    public Task<ProposalApplyOutcome> ApplyAgentProposalAsync(AgentEditProposal proposal, bool ignoreStaleCheck = false) =>
+        ApplyAgentProposalWithSelectionAsync(proposal, null, ignoreStaleCheck);
+
+    public async Task<ProposalApplyOutcome> ApplyAgentProposalWithSelectionAsync(
+        AgentEditProposal proposal,
+        IReadOnlySet<int>? selectedBlockIndices,
+        bool ignoreStaleCheck = false)
     {
         if (opened is null || IsBusy) return new(false, "当前项目不可编辑或正有其他任务运行。");
         await SaveAsync();
         ProjectHistoryStore.Checkpoint(opened);
         Remember();
 
+        var effectiveProposal = selectedBlockIndices is not null && proposal.Kind == "sectionBlocks"
+            ? AgentProposalDiff.CloneWithSelectedBlocks(proposal, selectedBlockIndices)
+            : proposal;
+
         var workingDesign = Design is null ? null : ThesisJson.Clone(Design);
-        var outcome = AgentProposalApplier.Apply(opened.Document, workingDesign, proposal, ignoreStaleCheck);
+        var outcome = AgentProposalApplier.Apply(opened.Document, workingDesign, effectiveProposal, ignoreStaleCheck);
         if (!outcome.Applied)
         {
+            proposal.Status = effectiveProposal.Status;
+            proposal.StatusMessage = effectiveProposal.StatusMessage;
             AgentStatusText = outcome.Message;
             AgentStateChanged?.Invoke(this, EventArgs.Empty);
             return outcome;
         }
+
+        proposal.Status = "applied";
+        proposal.StatusMessage = selectedBlockIndices is not null
+            ? $"已应用选中的 {selectedBlockIndices.Count} 个内容块。"
+            : outcome.Message;
 
         if (outcome.ModifiedTemplateDesign && workingDesign is not null)
         {
@@ -432,8 +551,8 @@ public sealed partial class WorkspaceViewModel
         {
             AgentSessionStore.Save(opened, CurrentAgentSession);
         }
-        AgentStatusText = outcome.Message;
-        Status = outcome.Message;
+        AgentStatusText = proposal.StatusMessage ?? outcome.Message;
+        Status = AgentStatusText;
         AgentStateChanged?.Invoke(this, EventArgs.Empty);
         return outcome;
     }
@@ -469,6 +588,13 @@ public sealed partial class WorkspaceViewModel
         AgentSessions.Clear();
         if (opened is null) return;
         foreach (var item in AgentSessionStore.List(opened)) AgentSessions.Add(item);
+    }
+
+    private void RefreshLiteratureList()
+    {
+        Literature.Clear();
+        if (opened is null) return;
+        foreach (var doc in LiteratureLibraryStore.Load(opened).Documents) Literature.Add(doc);
     }
 
     private void SyncTaskPlanCollection()

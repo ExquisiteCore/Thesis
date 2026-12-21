@@ -13,9 +13,12 @@ public sealed class AgentToolContext
     public required ThesisAgentMemory Memory { get; init; }
     public string? ActiveNodeId { get; init; }
     public string? ActiveSelectionText { get; init; }
+    public string? LatestPdfPath { get; init; }
+    public ICnkiSearchBridge? CnkiBridge { get; init; }
     public List<AgentEditProposal> Proposals { get; } = [];
     public Action<IReadOnlyList<AgentTaskStep>>? OnPlanUpdated { get; init; }
     public Action<ThesisAgentMemory>? OnMemoryUpdated { get; init; }
+    public Action? OnLiteratureUpdated { get; init; }
 }
 
 public sealed record AgentToolExecutionResult(string OutputJson, string TraceSummary, bool Succeeded = true, AgentEditProposal? Proposal = null);
@@ -41,6 +44,11 @@ public sealed class ThesisAgentToolRegistry
         registry.Register(new GetTemplateRulesTool());
         registry.Register(new RunProjectChecksTool());
         registry.Register(new ValidateLatexTool());
+        registry.Register(new ListLiteratureTool());
+        registry.Register(new SearchLiteratureTool());
+        registry.Register(new CnkiSearchTool());
+        registry.Register(new CnkiDetailTool());
+        registry.Register(new GetLayoutAuditTool());
         registry.Register(new UpdateTaskPlanTool());
         registry.Register(new UpdateThesisMemoryTool());
         registry.Register(new ProposeOutlineTool());
@@ -921,6 +929,264 @@ public sealed class ThesisAgentToolRegistry
             return Task.FromResult(new AgentToolExecutionResult(
                 ThesisJson.Serialize(new { Saved = true, GlossaryCount = memory.Glossary.Count, Preferences = memory.ReviewerPreferences.Count }),
                 $"更新论文长期记忆（术语 {memory.Glossary.Count} 条）"));
+        }
+    }
+
+    private sealed class ListLiteratureTool : IAgentTool
+    {
+        public bool IsReadOnly => true;
+        public LlmToolDefinition Definition { get; } = new()
+        {
+            Name = "list_literature",
+            Description = "列出当前论文项目已导入的本地参考文献（PDF / BibTeX / 笔记 / 已收藏知网论文）及其 GB/T 7714 引文格式。",
+            ParametersSchema = Schema([])
+        };
+
+        public Task<AgentToolExecutionResult> ExecuteAsync(AgentToolContext context, JsonElement arguments, CancellationToken cancellationToken)
+        {
+            var index = LiteratureLibraryStore.Load(context.Project);
+            var items = index.Documents.Select(d => new
+            {
+                d.Id,
+                d.Title,
+                d.Authors,
+                d.Year,
+                d.Venue,
+                d.Format,
+                d.PageCount,
+                d.CitationGb7714
+            }).ToArray();
+
+            return Task.FromResult(new AgentToolExecutionResult(
+                ThesisJson.Serialize(new { Count = items.Length, Documents = items }),
+                $"查看本地文献库（{items.Length} 篇）"));
+        }
+    }
+
+    private sealed class SearchLiteratureTool : IAgentTool
+    {
+        public bool IsReadOnly => true;
+        public LlmToolDefinition Definition { get; } = new()
+        {
+            Name = "search_literature",
+            Description = "在当前项目已导入的本地 PDF、BibTeX、笔记和知网收藏文献中检索关键词或研究概念，返回带页码的真实摘录与 GB/T 7714 引文。",
+            ParametersSchema = Schema(new JsonObject
+            {
+                ["query"] = Prop("string", "检索词或概念（支持中英文）"),
+                ["documentId"] = Prop("string", "限定某篇文献 ID（可选）"),
+                ["maxResults"] = Prop("integer", "最多返回条数，默认 6")
+            }, "query")
+        };
+
+        public Task<AgentToolExecutionResult> ExecuteAsync(AgentToolContext context, JsonElement arguments, CancellationToken cancellationToken)
+        {
+            var query = OptionalString(arguments, "query") ?? "";
+            var docId = OptionalString(arguments, "documentId");
+            var max = OptionalInt(arguments, "maxResults") ?? 6;
+            var hits = LiteratureLibraryStore.Search(context.Project, query, docId, max);
+            return Task.FromResult(new AgentToolExecutionResult(
+                ThesisJson.Serialize(new { Query = query, HitCount = hits.Count, Hits = hits }),
+                $"检索本地文献「{query}」（命中 {hits.Count} 条）"));
+        }
+    }
+
+    private sealed class CnkiSearchTool : IAgentTool
+    {
+        public bool IsReadOnly => true;
+        public LlmToolDefinition Definition { get; } = new()
+        {
+            Name = "cnki_search",
+            Description = "通过本机已安装的知网检索 CLI（ExquisiteCore/cnki-search）检索中国知网真实学术论文，支持按主题/标题/作者、年份、核心期刊/CSSCI/SCI/硕博论文筛选，并可免登录直接导出官方 GB/T 7714-2025 引文。绝不编造不存在的文献。",
+            ParametersSchema = Schema(new JsonObject
+            {
+                ["query"] = Prop("string", "知网检索关键词（多词以空格分隔）"),
+                ["field"] = Prop("string", "topic（默认）| keyword | title | author | abstract | fulltext | doi"),
+                ["sort"] = Prop("string", "relevance（默认）| date | cited | downloads"),
+                ["fromYear"] = Prop("integer", "起始年份，例如 2020（可选）"),
+                ["toYear"] = Prop("integer", "结束年份，例如 2026（可选）"),
+                ["docType"] = Prop("string", "journal | master | phd | conference（可选，逗号分隔）"),
+                ["source"] = Prop("string", "core | cssci | sci | ei | cscd | wjci | ami（可选，逗号分隔）"),
+                ["size"] = Prop("integer", "返回篇数 1-20，默认 10"),
+                ["citationOnly"] = Prop("boolean", "true 表示直接导出知网官方 GB/T 7714-2025 引文列表"),
+                ["saveToLibrary"] = Prop("boolean", "true 表示将检索结果同步收藏到项目本地文献库以便复用（默认 false）")
+            }, "query")
+        };
+
+        public async Task<AgentToolExecutionResult> ExecuteAsync(AgentToolContext context, JsonElement arguments, CancellationToken cancellationToken)
+        {
+            var bridge = context.CnkiBridge ?? new ProcessCnkiSearchBridge();
+            var request = new CnkiSearchRequest
+            {
+                Query = OptionalString(arguments, "query") ?? "",
+                Field = OptionalString(arguments, "field") ?? "topic",
+                Sort = OptionalString(arguments, "sort") ?? "relevance",
+                FromYear = OptionalInt(arguments, "fromYear"),
+                ToYear = OptionalInt(arguments, "toYear"),
+                DocType = OptionalString(arguments, "docType"),
+                Source = OptionalString(arguments, "source"),
+                Size = Math.Clamp(OptionalInt(arguments, "size") ?? 10, 1, 20),
+                CitationOnly = OptionalBool(arguments, "citationOnly", fallback: false)
+            };
+
+            var outcome = await bridge.SearchAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!outcome.Succeeded)
+            {
+                return new AgentToolExecutionResult(
+                    ThesisJson.Serialize(new { outcome.Succeeded, outcome.ExitCode, Error = outcome.Message }),
+                    $"知网检索未完成：{outcome.Message}",
+                    Succeeded: false);
+            }
+
+            if (OptionalBool(arguments, "saveToLibrary", fallback: false) && outcome.Results.Count > 0)
+            {
+                foreach (var entry in outcome.Results)
+                {
+                    LiteratureLibraryStore.AddOrUpdateFromCnki(
+                        context.Project,
+                        entry.Title,
+                        entry.Authors,
+                        entry.Year,
+                        entry.Source,
+                        entry.Citation,
+                        sourceUrl: entry.Url);
+                }
+                context.OnLiteratureUpdated?.Invoke();
+            }
+
+            return new AgentToolExecutionResult(
+                ThesisJson.Serialize(new
+                {
+                    outcome.Message,
+                    Count = outcome.Results.Count,
+                    Citations = outcome.RawCitations,
+                    Results = outcome.Results.Select(r => new { r.Seq, r.Title, r.Authors, r.Source, r.Year, r.Issue, r.DocType, r.Cited, r.Url, r.Citation })
+                }),
+                $"知网检索「{request.Query}」（{outcome.Results.Count} 篇）");
+        }
+    }
+
+    private sealed class CnkiDetailTool : IAgentTool
+    {
+        public bool IsReadOnly => true;
+        public LlmToolDefinition Definition { get; } = new()
+        {
+            Name = "cnki_detail",
+            Description = "针对 cnki_search 返回的原始 paperUrl 获取知网论文详情（摘要、关键词、期刊卷期页码与官方 GB/T 7714-2025 引文），并自动存入项目本地文献库以供后续引用。",
+            ParametersSchema = Schema(new JsonObject
+            {
+                ["paperUrl"] = Prop("string", "cnki_search 返回的原始详情链接 url（切勿手工拼接）")
+            }, "paperUrl")
+        };
+
+        public async Task<AgentToolExecutionResult> ExecuteAsync(AgentToolContext context, JsonElement arguments, CancellationToken cancellationToken)
+        {
+            var url = OptionalString(arguments, "paperUrl") ?? "";
+            var bridge = context.CnkiBridge ?? new ProcessCnkiSearchBridge();
+            var detail = await bridge.GetDetailAsync(url, cancellationToken).ConfigureAwait(false);
+            if (!detail.Succeeded)
+            {
+                return new AgentToolExecutionResult(
+                    ThesisJson.Serialize(new { detail.Succeeded, detail.ExitCode, Error = detail.Message }),
+                    $"获取知网详情失败：{detail.Message}",
+                    Succeeded: false);
+            }
+
+            if (!string.IsNullOrWhiteSpace(detail.Title))
+            {
+                LiteratureLibraryStore.AddOrUpdateFromCnki(
+                    context.Project,
+                    detail.Title,
+                    detail.Authors,
+                    detail.Year,
+                    detail.Venue,
+                    detail.Citation,
+                    detail.Abstract,
+                    url);
+                context.OnLiteratureUpdated?.Invoke();
+            }
+
+            return new AgentToolExecutionResult(
+                ThesisJson.Serialize(new
+                {
+                    detail.Title,
+                    detail.Authors,
+                    detail.Year,
+                    detail.Venue,
+                    detail.Abstract,
+                    detail.Citation
+                }),
+                $"获取知网详情《{(detail.Title.Length > 0 ? detail.Title : "论文")}》并入库");
+        }
+    }
+
+    private sealed class GetLayoutAuditTool : IAgentTool
+    {
+        public bool IsReadOnly => true;
+        public LlmToolDefinition Definition { get; } = new()
+        {
+            Name = "get_layout_audit",
+            Description = "分析当前项目最新导出的校样 PDF 真实版面（页数、越界文字/图片、孤行标题、目录页码核对），用于发现排版问题并提出针对性精简或表格调整提案。",
+            ParametersSchema = Schema([])
+        };
+
+        public Task<AgentToolExecutionResult> ExecuteAsync(AgentToolContext context, JsonElement arguments, CancellationToken cancellationToken)
+        {
+            var pdfPath = ResolveLatestPdfPath(context);
+            if (pdfPath is null)
+            {
+                return Task.FromResult(new AgentToolExecutionResult(
+                    ThesisJson.Serialize(new
+                    {
+                        HasPdf = false,
+                        Message = "尚未找到已导出的校样 PDF。请提示作者先点击右上角「导出论文 → 导出校样（DOCX 和 PDF）」后再进行版面诊断。"
+                    }),
+                    "检查 PDF 版面（尚未导出校样 PDF）"));
+            }
+
+            var content = context.Project.Document.Content;
+            var manifest = new LayoutManifest();
+            foreach (var ch in content.Chapters)
+            {
+                if (!string.IsNullOrWhiteSpace(ch.Title)) manifest.Headings.Add(ch.Title);
+                foreach (var sec in ch.Sections)
+                    if (!string.IsNullOrWhiteSpace(sec.Title)) manifest.Headings.Add(sec.Title);
+            }
+
+            var facts = PdfLayoutAudit.Analyze(pdfPath, manifest, cancellationToken);
+            return Task.FromResult(new AgentToolExecutionResult(
+                ThesisJson.Serialize(new
+                {
+                    HasPdf = true,
+                    PdfFile = Path.GetFileName(pdfPath),
+                    facts.PageCount,
+                    ErrorCount = facts.Errors.Count,
+                    Errors = facts.Errors.Take(30).ToArray(),
+                    ReviewItems = facts.ReviewItems.Take(20).ToArray(),
+                    TocPageCount = facts.TocPages.Count
+                }),
+                $"版面审计：{facts.PageCount} 页，{facts.Errors.Count} 处版面问题"));
+        }
+
+        private static string? ResolveLatestPdfPath(AgentToolContext context)
+        {
+            if (!string.IsNullOrWhiteSpace(context.LatestPdfPath) && File.Exists(context.LatestPdfPath))
+                return context.LatestPdfPath;
+
+            var projectDir = Path.GetDirectoryName(context.Project.Path);
+            if (string.IsNullOrWhiteSpace(projectDir)) return null;
+
+            var jobsDir = Path.Combine(projectDir, ".thesis", "jobs");
+            if (Directory.Exists(jobsDir))
+            {
+                var latestJobPdf = Directory.EnumerateFiles(jobsDir, "*.pdf", SearchOption.AllDirectories)
+                    .OrderByDescending(File.GetLastWriteTimeUtc)
+                    .FirstOrDefault();
+                if (latestJobPdf is not null) return latestJobPdf;
+            }
+
+            return Directory.EnumerateFiles(projectDir, "*.pdf", SearchOption.TopDirectoryOnly)
+                .OrderByDescending(File.GetLastWriteTimeUtc)
+                .FirstOrDefault();
         }
     }
 }

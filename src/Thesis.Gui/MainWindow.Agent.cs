@@ -3,15 +3,24 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Thesis.Application;
+using Thesis.Application.Ai;
+using Thesis.Core;
 using Thesis.Schema;
 using Windows.System;
+using Windows.UI;
 using Windows.UI.Core;
 
 namespace Thesis.Gui;
 
 public sealed partial class MainWindow
 {
+    private static readonly SolidColorBrush DiffAddedBackground = new(Color.FromArgb(40, 46, 158, 96));
+    private static readonly SolidColorBrush DiffRemovedBackground = new(Color.FromArgb(40, 214, 69, 69));
+    private static readonly SolidColorBrush DiffAddedForeground = new(Color.FromArgb(255, 22, 128, 72));
+    private static readonly SolidColorBrush DiffRemovedForeground = new(Color.FromArgb(255, 192, 54, 54));
+
     private bool updatingAgentSessionSelector;
 
     private void InitializeAgent()
@@ -91,9 +100,10 @@ public sealed partial class MainWindow
         }
         var section = viewModel.Selected?.Label.Trim() ?? "整篇论文";
         var selectedChars = NativeContentEditor.CountReadableCharacters(GetActiveSelectionText());
+        var litSuffix = viewModel.Literature.Count > 0 ? $" · 文献 {viewModel.Literature.Count} 篇" : "";
         AgentContextPill.Text = selectedChars > 0
-            ? $"上下文：{section}（已选中 {selectedChars:N0} 字）"
-            : $"上下文：{section}";
+            ? $"上下文：{section}（已选 {selectedChars:N0} 字）{litSuffix}"
+            : $"上下文：{section}{litSuffix}";
     }
 
     private void RefreshAgentUi()
@@ -139,7 +149,7 @@ public sealed partial class MainWindow
             {
                 "done" => "✓",
                 "in_progress" => "●",
-                "failed" => "✕",
+                "failed" or "blocked" => "✕",
                 _ => "○"
             };
             var text = new TextBlock
@@ -283,6 +293,11 @@ public sealed partial class MainWindow
             }
         }
 
+        if (message.CriticReport is { } critic)
+        {
+            stack.Children.Add(BuildCriticReportCard(critic));
+        }
+
         return new Border
         {
             Padding = new Thickness(12, 10, 12, 10),
@@ -291,6 +306,59 @@ public sealed partial class MainWindow
             BorderBrush = Brush("ThesisRuleBrush"),
             BorderThickness = new Thickness(1),
             Child = stack
+        };
+    }
+
+    private Border BuildCriticReportCard(AgentCriticReport critic)
+    {
+        var panel = new StackPanel { Spacing = 6 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = "答辩评审独立审校报告（Academic Critic）",
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Brush("ThesisActionBrush")
+        });
+        if (!string.IsNullOrWhiteSpace(critic.Summary))
+            panel.Children.Add(new TextBlock { Text = critic.Summary, FontSize = 12, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+
+        foreach (var good in critic.Strengths)
+            panel.Children.Add(new TextBlock { Text = $"✓ {good}", FontSize = 12, Foreground = DiffAddedForeground, TextWrapping = TextWrapping.Wrap });
+        foreach (var issue in critic.Issues)
+            panel.Children.Add(new TextBlock { Text = $"⚠ {issue}", FontSize = 12, Foreground = DiffRemovedForeground, TextWrapping = TextWrapping.Wrap });
+
+        if (!string.IsNullOrWhiteSpace(critic.SuggestedNextStep))
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = "下一步建议：" + critic.SuggestedNextStep,
+                FontSize = 12,
+                Foreground = Brush("ThesisMutedBrush"),
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+
+        if (critic.Issues.Count > 0)
+        {
+            var followBtn = new Button
+            {
+                Content = "按审校意见继续修订",
+                Padding = new Thickness(10, 4, 10, 4),
+                FontSize = 12
+            };
+            followBtn.Click += async (_, _) => await SendAgentActionAsync(() =>
+                viewModel.SendAgentPromptAsync("请根据上述答辩审校报告指出的问题逐条给出改进提案：\n" + string.Join("\n", critic.Issues.Select((s, i) => $"{i + 1}. {s}"))));
+            panel.Children.Add(followBtn);
+        }
+
+        return new Border
+        {
+            Padding = new Thickness(10),
+            CornerRadius = new CornerRadius(6),
+            Background = Brush("ThesisActionSoftBrush"),
+            BorderBrush = Brush("ThesisActionBrush"),
+            BorderThickness = new Thickness(1),
+            Child = panel
         };
     }
 
@@ -342,13 +410,20 @@ public sealed partial class MainWindow
             });
         }
 
-        if (!string.IsNullOrWhiteSpace(proposal.BeforePreview))
+        var (_, _, diffLines) = viewModel.ComputeProposalDiff(proposal);
+        if (diffLines.Count > 0)
         {
-            stack.Children.Add(BuildDiffPreviewBox("变更前", proposal.BeforePreview));
-        }
-        if (!string.IsNullOrWhiteSpace(proposal.AfterPreview))
-        {
-            stack.Children.Add(BuildDiffPreviewBox("变更后（待确认）", proposal.AfterPreview));
+            var addedCount = diffLines.Count(l => l.Kind == "added");
+            var removedCount = diffLines.Count(l => l.Kind == "removed");
+            var diffExpander = new Expander
+            {
+                Header = $"行级差异对比（+{addedCount} / -{removedCount} 行）",
+                IsExpanded = proposal.Status == "pending",
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Content = BuildColoredDiffView(diffLines, maxDisplayLines: 24, maxHeight: 210)
+            };
+            stack.Children.Add(diffExpander);
         }
 
         if (!string.IsNullOrWhiteSpace(proposal.StatusMessage))
@@ -364,12 +439,12 @@ public sealed partial class MainWindow
 
         if (proposal.Status is "pending" or "stale")
         {
-            var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             var applyBtn = new Button
             {
-                Content = proposal.Status == "stale" ? "强制应用（自动备份）" : "应用更改",
+                Content = proposal.Status == "stale" ? "强制应用" : "应用全部",
                 Style = (Style)Microsoft.UI.Xaml.Application.Current.Resources["ThesisPrimaryButtonStyle"],
-                Padding = new Thickness(12, 5, 12, 5),
+                Padding = new Thickness(10, 5, 10, 5),
                 FontSize = 12
             };
             applyBtn.Click += async (_, _) => await RunAsync(async () =>
@@ -377,10 +452,17 @@ public sealed partial class MainWindow
                 await viewModel.ApplyAgentProposalAsync(proposal, ignoreStaleCheck: proposal.Status == "stale");
                 RefreshAgentUi();
             });
+            var reviewBtn = new Button
+            {
+                Content = proposal.Kind == "sectionBlocks" ? "对比与微调" : "完整对比",
+                Padding = new Thickness(9, 5, 9, 5),
+                FontSize = 12
+            };
+            reviewBtn.Click += async (_, _) => await OpenProposalReviewDialogAsync(proposal);
             var rejectBtn = new Button
             {
                 Content = "忽略",
-                Padding = new Thickness(10, 5, 10, 5),
+                Padding = new Thickness(9, 5, 9, 5),
                 FontSize = 12
             };
             rejectBtn.Click += (_, _) =>
@@ -389,6 +471,7 @@ public sealed partial class MainWindow
                 RefreshAgentUi();
             };
             actions.Children.Add(applyBtn);
+            actions.Children.Add(reviewBtn);
             actions.Children.Add(rejectBtn);
             stack.Children.Add(actions);
         }
@@ -404,25 +487,175 @@ public sealed partial class MainWindow
         };
     }
 
-    private static Expander BuildDiffPreviewBox(string header, string previewText) => new()
+    private static ScrollViewer BuildColoredDiffView(IReadOnlyList<AgentDiffLine> diffLines, int maxDisplayLines, double maxHeight)
     {
-        Header = header,
-        IsExpanded = header.Contains("变更后", StringComparison.Ordinal),
-        HorizontalAlignment = HorizontalAlignment.Stretch,
-        HorizontalContentAlignment = HorizontalAlignment.Stretch,
-        Content = new ScrollViewer
+        var list = new StackPanel { Spacing = 2 };
+        var shown = 0;
+        foreach (var line in diffLines)
         {
-            MaxHeight = 180,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = new TextBlock
+            if (shown >= maxDisplayLines)
             {
-                Text = previewText,
-                FontSize = 12,
-                TextWrapping = TextWrapping.Wrap,
-                IsTextSelectionEnabled = true
+                list.Children.Add(new TextBlock
+                {
+                    Text = $"… 另有 {diffLines.Count - shown} 行差异，点击「对比与微调」查看完整内容",
+                    FontSize = 11,
+                    Foreground = Brush("ThesisMutedBrush"),
+                    Margin = new Thickness(4, 4, 4, 2)
+                });
+                break;
+            }
+            var prefix = line.Kind switch { "added" => "+ ", "removed" => "- ", _ => "  " };
+            var bg = line.Kind switch { "added" => DiffAddedBackground, "removed" => DiffRemovedBackground, _ => null };
+            var fg = line.Kind switch { "added" => DiffAddedForeground, "removed" => DiffRemovedForeground, _ => Brush("ThesisMutedBrush") };
+            var row = new Border
+            {
+                Padding = new Thickness(6, 2, 6, 2),
+                CornerRadius = new CornerRadius(3),
+                Background = bg,
+                Child = new TextBlock
+                {
+                    Text = prefix + line.Text,
+                    FontSize = 12,
+                    Foreground = fg,
+                    TextWrapping = TextWrapping.Wrap,
+                    IsTextSelectionEnabled = true
+                }
+            };
+            list.Children.Add(row);
+            shown++;
+        }
+
+        return new ScrollViewer
+        {
+            MaxHeight = maxHeight,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = list
+        };
+    }
+
+    private async Task OpenProposalReviewDialogAsync(AgentEditProposal proposal)
+    {
+        var (_, _, fullDiffLines) = viewModel.ComputeProposalDiff(proposal);
+        var panel = new StackPanel { Spacing = 14, MinWidth = 560 };
+
+        if (!string.IsNullOrWhiteSpace(proposal.Rationale))
+        {
+            panel.Children.Add(new TextBlock { Text = proposal.Rationale, FontSize = 12, Foreground = Brush("ThesisMutedBrush"), TextWrapping = TextWrapping.Wrap });
+        }
+
+        panel.Children.Add(new TextBlock { Text = $"完整行级差异（共 {fullDiffLines.Count} 行）", FontWeight = FontWeights.SemiBold, FontSize = 13 });
+        panel.Children.Add(new Border
+        {
+            Padding = new Thickness(8),
+            CornerRadius = new CornerRadius(6),
+            BorderBrush = Brush("ThesisRuleBrush"),
+            BorderThickness = new Thickness(1),
+            Background = Brush("ThesisPaperBrush"),
+            Child = BuildColoredDiffView(fullDiffLines, maxDisplayLines: 400, maxHeight: 240)
+        });
+
+        var blockSelectors = new List<(int Index, CheckBox Check, ThesisContentBlock Block, TextBox? Editor)>();
+        if (proposal.Kind == "sectionBlocks")
+        {
+            var allBlocks = proposal.BlockOperations.SelectMany(op => op.Blocks).ToList();
+            if (allBlocks.Count > 0)
+            {
+                panel.Children.Add(new TextBlock
+                {
+                    Text = $"逐块勾选与微调（共 {allBlocks.Count} 块，取消勾选的块不会写入）",
+                    FontWeight = FontWeights.SemiBold,
+                    FontSize = 13
+                });
+
+                var blockList = new StackPanel { Spacing = 8 };
+                for (var i = 0; i < allBlocks.Count; i++)
+                {
+                    var block = allBlocks[i];
+                    var typeTag = block.Type switch
+                    {
+                        "equation" => "公式 · LaTeX",
+                        "table" => $"表格 {block.Table?.Rows.Count ?? 0}×{block.Table?.Headers.Count ?? 0}",
+                        _ => block.ParagraphStyle is "heading1" or "heading2" or "heading3" ? $"小标题 ({block.ParagraphStyle})" : "段落"
+                    };
+                    var check = new CheckBox { Content = $"块 #{i + 1} · {typeTag}", IsChecked = true };
+                    var cardContent = new StackPanel { Spacing = 6 };
+                    cardContent.Children.Add(check);
+
+                    TextBox? editor = null;
+                    if (block.Type is "paragraph" or "equation")
+                    {
+                        editor = new TextBox
+                        {
+                            Text = block.Type == "equation" ? block.Latex ?? "" : ContentEditing.Text(block),
+                            AcceptsReturn = true,
+                            TextWrapping = TextWrapping.Wrap,
+                            FontFamily = block.Type == "equation" ? new FontFamily("Consolas") : null,
+                            FontSize = 13
+                        };
+                        cardContent.Children.Add(editor);
+                    }
+                    else
+                    {
+                        cardContent.Children.Add(new TextBlock
+                        {
+                            Text = AgentProposalDiff.FormatBlockSingleLine(block),
+                            FontSize = 12,
+                            Foreground = Brush("ThesisMutedBrush"),
+                            TextWrapping = TextWrapping.Wrap
+                        });
+                    }
+
+                    blockSelectors.Add((i, check, block, editor));
+                    blockList.Children.Add(new Border
+                    {
+                        Padding = new Thickness(10),
+                        CornerRadius = new CornerRadius(6),
+                        BorderBrush = Brush("ThesisRuleBrush"),
+                        BorderThickness = new Thickness(1),
+                        Background = Brush("ThesisCanvasBrush"),
+                        Child = cardContent
+                    });
+                }
+                panel.Children.Add(blockList);
             }
         }
-    };
+
+        var dialog = ObjectDialog($"审阅与微调：{proposal.Title}", new ScrollViewer { Content = panel, MaxHeight = 560 });
+        dialog.PrimaryButtonText = blockSelectors.Count > 0 ? "应用勾选内容" : "应用更改";
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        await RunAsync(async () =>
+        {
+            if (blockSelectors.Count > 0)
+            {
+                var selected = new HashSet<int>();
+                foreach (var (index, check, block, editor) in blockSelectors)
+                {
+                    if (check.IsChecked != true) continue;
+                    selected.Add(index);
+                    if (editor is not null)
+                    {
+                        if (block.Type == "equation")
+                        {
+                            block.Latex = editor.Text.Trim();
+                        }
+                        else
+                        {
+                            block.Text = editor.Text;
+                            block.Runs = [new ThesisTextRun { Text = editor.Text }];
+                        }
+                    }
+                }
+                if (selected.Count == 0) return;
+                await viewModel.ApplyAgentProposalWithSelectionAsync(proposal, selected, ignoreStaleCheck: proposal.Status == "stale");
+            }
+            else
+            {
+                await viewModel.ApplyAgentProposalAsync(proposal, ignoreStaleCheck: proposal.Status == "stale");
+            }
+            RefreshAgentUi();
+        });
+    }
 
     private void RefreshAgentLiveStream()
     {
@@ -533,6 +766,205 @@ public sealed partial class MainWindow
         if (viewModel.CurrentAgentSession is { } session) viewModel.DeleteAgentSession(session.Id);
     }
 
+    private async void AgentLiterature_Click(object sender, RoutedEventArgs e)
+    {
+        if (!viewModel.HasProject) return;
+        var panel = new StackPanel { Spacing = 14, MinWidth = 560 };
+
+        // Section 1: Local PDF / BibTeX / Saved CNKI Literature
+        var localHeader = new Grid { ColumnSpacing = 8 };
+        localHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        localHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        localHeader.Children.Add(new TextBlock { Text = "本地项目文献库（Agent 自动检索并引用）", FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        var importBtn = new Button { Content = "＋ 导入 PDF / BibTeX / 笔记", Padding = new Thickness(10, 5, 10, 5), FontSize = 12 };
+        Grid.SetColumn(importBtn, 1);
+        localHeader.Children.Add(importBtn);
+        panel.Children.Add(localHeader);
+
+        var localListPanel = new StackPanel { Spacing = 6 };
+        var localStatus = new TextBlock { FontSize = 12, Foreground = Brush("ThesisMutedBrush"), TextWrapping = TextWrapping.Wrap };
+        void RenderLocalList()
+        {
+            localListPanel.Children.Clear();
+            if (viewModel.Literature.Count == 0)
+            {
+                localListPanel.Children.Add(new TextBlock { Text = "尚未导入文献。导入 PDF/BibTeX 或从下方知网检索收藏后，Agent 写综述时会自动生成真实引文。", FontSize = 12, Foreground = Brush("ThesisMutedBrush"), TextWrapping = TextWrapping.Wrap });
+                return;
+            }
+            foreach (var doc in viewModel.Literature.ToList())
+            {
+                var row = new Grid { ColumnSpacing = 8 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                var meta = new StackPanel { Spacing = 2 };
+                meta.Children.Add(new TextBlock { Text = $"[{doc.Format.ToUpperInvariant()}] {doc.Title}", FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+                meta.Children.Add(new TextBlock { Text = doc.CitationGb7714, FontSize = 11, Foreground = Brush("ThesisMutedBrush"), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+                row.Children.Add(meta);
+
+                var rowActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+                var citeBtn = new Button { Content = "加入参考文献", Padding = new Thickness(8, 3, 8, 3), FontSize = 11 };
+                citeBtn.Click += async (_, _) =>
+                {
+                    await viewModel.AppendCitationToReferencesAsync(doc.CitationGb7714);
+                    localStatus.Text = $"已将《{doc.Title}》加入参考文献章节。";
+                };
+                var delBtn = new Button { Content = "移除", Padding = new Thickness(8, 3, 8, 3), FontSize = 11 };
+                delBtn.Click += (_, _) => { viewModel.RemoveLiterature(doc.Id); RenderLocalList(); };
+                rowActions.Children.Add(citeBtn);
+                rowActions.Children.Add(delBtn);
+                Grid.SetColumn(rowActions, 1);
+                row.Children.Add(rowActions);
+
+                localListPanel.Children.Add(new Border
+                {
+                    Padding = new Thickness(10, 8, 10, 8),
+                    CornerRadius = new CornerRadius(6),
+                    BorderBrush = Brush("ThesisRuleBrush"),
+                    BorderThickness = new Thickness(1),
+                    Background = Brush("ThesisPaperBrush"),
+                    Child = row
+                });
+            }
+        }
+        importBtn.Click += async (_, _) =>
+        {
+            var path = await OpenFileAsync("导入参考文献（PDF / BibTeX / TXT / MD）", ".pdf", ".bib", ".txt", ".md", ".markdown");
+            if (path is null) return;
+            try
+            {
+                var added = await viewModel.ImportLiteratureAsync(path);
+                localStatus.Text = $"成功导入 {added.Count} 篇文献并完成索引。";
+                RenderLocalList();
+            }
+            catch (Exception ex) { localStatus.Text = "导入失败：" + ex.Message; }
+        };
+        RenderLocalList();
+        panel.Children.Add(localListPanel);
+        panel.Children.Add(localStatus);
+
+        // Section 2: Live CNKI Search Bridge
+        panel.Children.Add(new Border { Height = 1, Background = Brush("ThesisRuleBrush") });
+        var cnkiProbe = await viewModel.ProbeCnkiAsync();
+        panel.Children.Add(new TextBlock
+        {
+            Text = cnkiProbe.Available ? $"知网（CNKI）实时检索 · 已连接 {cnkiProbe.VersionOrError}" : "知网（CNKI）实时检索 · 未检测到本地 cnki CLI",
+            FontSize = 14,
+            FontWeight = FontWeights.SemiBold
+        });
+        if (!cnkiProbe.Available)
+        {
+            panel.Children.Add(new TextBlock { Text = cnkiProbe.VersionOrError, FontSize = 12, Foreground = Brush("ThesisMutedBrush"), TextWrapping = TextWrapping.Wrap });
+        }
+        else
+        {
+            var queryGrid = new Grid { ColumnSpacing = 6 };
+            queryGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            queryGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            queryGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var queryBox = new TextBox { PlaceholderText = "输入知网检索主题（如：大语言模型 交通预测）", Text = viewModel.Title };
+            var sortBox = new ComboBox { SelectedIndex = 0, Width = 104 };
+            sortBox.Items.Add(new ComboBoxItem { Content = "按相关度", Tag = "relevance" });
+            sortBox.Items.Add(new ComboBoxItem { Content = "按被引数", Tag = "cited" });
+            sortBox.Items.Add(new ComboBoxItem { Content = "按年份", Tag = "date" });
+            var searchBtn = new Button { Content = "检索知网", Style = (Style)Microsoft.UI.Xaml.Application.Current.Resources["ThesisPrimaryButtonStyle"] };
+            Grid.SetColumn(sortBox, 1);
+            Grid.SetColumn(searchBtn, 2);
+            queryGrid.Children.Add(queryBox);
+            queryGrid.Children.Add(sortBox);
+            queryGrid.Children.Add(searchBtn);
+            panel.Children.Add(queryGrid);
+
+            var cnkiStatus = new TextBlock { FontSize = 12, Foreground = Brush("ThesisMutedBrush"), TextWrapping = TextWrapping.Wrap };
+            var cnkiResultsPanel = new StackPanel { Spacing = 6 };
+            panel.Children.Add(cnkiStatus);
+            panel.Children.Add(cnkiResultsPanel);
+
+            searchBtn.Click += async (_, _) =>
+            {
+                if (string.IsNullOrWhiteSpace(queryBox.Text)) return;
+                searchBtn.IsEnabled = false;
+                cnkiStatus.Text = "正在调用本地 cnki CLI 检索中国知网…";
+                cnkiResultsPanel.Children.Clear();
+                try
+                {
+                    var sort = (sortBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "relevance";
+                    var res = await viewModel.SearchCnkiAsync(new CnkiSearchRequest { Query = queryBox.Text.Trim(), Sort = sort, Size = 10 });
+                    cnkiStatus.Text = res.Message;
+                    foreach (var paper in res.Results)
+                    {
+                        var itemGrid = new Grid { ColumnSpacing = 8 };
+                        itemGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                        itemGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                        var info = new StackPanel { Spacing = 2 };
+                        info.Children.Add(new TextBlock { Text = $"{paper.Seq}. {paper.Title}", FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+                        info.Children.Add(new TextBlock { Text = $"{paper.Authors} · {paper.Source} ({paper.Year}) · 被引 {paper.Cited}", FontSize = 11, Foreground = Brush("ThesisMutedBrush"), TextWrapping = TextWrapping.Wrap });
+                        itemGrid.Children.Add(info);
+
+                        var saveBtn = new Button { Content = "收藏并引文", Padding = new Thickness(8, 3, 8, 3), FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+                        saveBtn.Click += async (_, _) =>
+                        {
+                            saveBtn.IsEnabled = false;
+                            var citation = paper.Citation;
+                            string? abs = null;
+                            if (!string.IsNullOrWhiteSpace(paper.Url))
+                            {
+                                var detail = await viewModel.GetCnkiDetailAsync(paper.Url);
+                                if (detail.Succeeded)
+                                {
+                                    if (!string.IsNullOrWhiteSpace(detail.Citation)) citation = detail.Citation;
+                                    abs = detail.Abstract;
+                                }
+                            }
+                            var saved = viewModel.SaveCnkiPaperToLibrary(new CnkiPaperEntry
+                            {
+                                Title = paper.Title,
+                                Authors = paper.Authors,
+                                Year = paper.Year,
+                                Source = paper.Source,
+                                Url = paper.Url,
+                                Citation = citation
+                            }, abs);
+                            if (saved is not null)
+                            {
+                                await viewModel.AppendCitationToReferencesAsync(saved.CitationGb7714);
+                                RenderLocalList();
+                                cnkiStatus.Text = $"已收藏《{saved.Title}》并写入 GB/T 7714 参考文献。";
+                            }
+                            saveBtn.Content = "已入库";
+                        };
+                        Grid.SetColumn(saveBtn, 1);
+                        itemGrid.Children.Add(saveBtn);
+
+                        cnkiResultsPanel.Children.Add(new Border
+                        {
+                            Padding = new Thickness(10, 8, 10, 8),
+                            CornerRadius = new CornerRadius(6),
+                            BorderBrush = Brush("ThesisRuleBrush"),
+                            BorderThickness = new Thickness(1),
+                            Background = Brush("ThesisCanvasBrush"),
+                            Child = itemGrid
+                        });
+                    }
+                }
+                catch (Exception ex) { cnkiStatus.Text = "检索失败：" + ex.Message; }
+                finally { searchBtn.IsEnabled = true; }
+            };
+        }
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            RequestedTheme = Root.RequestedTheme,
+            Title = "参考文献库与知网（CNKI）检索",
+            Content = new ScrollViewer { Content = panel, MaxHeight = 580 },
+            CloseButtonText = "关闭",
+            DefaultButton = ContentDialogButton.Close
+        };
+        await dialog.ShowAsync();
+        UpdateAgentContextPill();
+    }
+
     private async void AgentMemory_Click(object sender, RoutedEventArgs e)
     {
         var mem = viewModel.AgentMemory;
@@ -604,19 +1036,29 @@ public sealed partial class MainWindow
             var guidanceBox = new TextBox
             {
                 Header = "起草说明（可选：重点方法、每节目标字数、已有实验或数据说明）",
-                PlaceholderText = "例如：每节 600–900 字，重点突出本文算法架构与公式推导；实验数据留 [待补充实验数据] 占位",
+                PlaceholderText = "例如：每节 600–900 字，优先检索文献库与知网补充真实引文；实验数据留 [待补充实验数据] 占位",
                 AcceptsReturn = true,
                 TextWrapping = TextWrapping.Wrap,
                 MinHeight = 90
             };
             var panel = new StackPanel { Spacing = 10, MinWidth = 440 };
-            panel.Children.Add(new TextBlock { Text = "Agent 将读取完整大纲，先制定分步计划，再按章节生成结构化初稿提案供你逐章确认微调。", FontSize = 12, Foreground = Brush("ThesisMutedBrush"), TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = "将启动 Planner → Writer → Academic Critic 流水线：先规划、再按章节起草（自动检索本地/知网文献），完成后由独立答辩审校视角输出质量审查报告。", FontSize = 12, Foreground = Brush("ThesisMutedBrush"), TextWrapping = TextWrapping.Wrap });
             panel.Children.Add(guidanceBox);
-            var dialog = ObjectDialog("按大纲起草章节初稿", panel);
-            dialog.PrimaryButtonText = "开始起草";
+            var dialog = ObjectDialog("按大纲起草章节初稿（含独立审校）", panel);
+            dialog.PrimaryButtonText = "启动起草流水线";
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
             await viewModel.DraftPaperFromOutlineAsync(guidanceBox.Text);
         });
+    }
+
+    private async void AgentCritiquePaper_Click(object sender, RoutedEventArgs e)
+    {
+        await SendAgentActionAsync(() => viewModel.CritiquePaperWithAiAsync());
+    }
+
+    private async void AgentAuditLayout_Click(object sender, RoutedEventArgs e)
+    {
+        await SendAgentActionAsync(() => viewModel.AuditLayoutWithAiAsync());
     }
 
     private async void AgentAdvisorComments_Click(object sender, RoutedEventArgs e)

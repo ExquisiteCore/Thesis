@@ -438,6 +438,233 @@ public sealed class AgentRuntimeTests : IDisposable
         Assert.DoesNotContain(capturedRequests[0].Tools, t => t.Name == "read_section");
     }
 
+    [Fact]
+    public void LiteratureStoreImportsPdfAndBibTexDeduplicatesAndSearchesBilingually()
+    {
+        var project = CreateSampleProject("lit.thesis.json", "交通流预测", "测试");
+
+        // Create a real PDF with PdfPig
+        var pdfPath = Path.Combine(directory, "traffic-stgnn-2025.pdf");
+        using (var builder = new UglyToad.PdfPig.Writer.PdfDocumentBuilder())
+        {
+            var font = builder.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.Helvetica);
+            var page = builder.AddPage(595, 842);
+            page.AddText("Spatio-Temporal Graph Neural Networks for Traffic Forecasting", 16, new UglyToad.PdfPig.Core.PdfPoint(50, 760), font);
+            page.AddText("Graph attention mechanism reduces MAE by 14.2 percent on METR-LA dataset.", 12, new UglyToad.PdfPig.Core.PdfPoint(50, 720), font);
+            File.WriteAllBytes(pdfPath, builder.Build());
+        }
+
+        // Create a BibTeX file
+        var bibPath = Path.Combine(directory, "refs.bib");
+        File.WriteAllText(bibPath, """
+            @article{zhang2024stgnn,
+              title = {基于时空图神经网络的城市交通流预测综述},
+              author = {张明 and 李华},
+              journal = {计算机学报},
+              year = {2024},
+              abstract = {本文系统梳理了时空图卷积与注意力机制在智能交通预测中的最新进展。}
+            }
+            """, Encoding.UTF8);
+
+        var pdfDocs = LiteratureLibraryStore.Import(project, pdfPath);
+        Assert.Single(pdfDocs);
+        // Re-importing the exact same PDF deduplicates via SHA-256
+        var pdfDocsAgain = LiteratureLibraryStore.Import(project, pdfPath);
+        Assert.Equal(pdfDocs[0].Id, pdfDocsAgain[0].Id);
+
+        var bibDocs = LiteratureLibraryStore.Import(project, bibPath);
+        Assert.Single(bibDocs);
+        Assert.Contains("张明", bibDocs[0].CitationGb7714, StringComparison.Ordinal);
+        Assert.Contains("计算机学报", bibDocs[0].CitationGb7714, StringComparison.Ordinal);
+
+        var enHits = LiteratureLibraryStore.Search(project, "METR-LA attention");
+        Assert.NotEmpty(enHits);
+        Assert.Equal(pdfDocs[0].Id, enHits[0].DocumentId);
+
+        var zhHits = LiteratureLibraryStore.Search(project, "时空图神经网络");
+        Assert.NotEmpty(zhHits);
+        Assert.Equal(bibDocs[0].Id, zhHits[0].DocumentId);
+    }
+
+    [Fact]
+    public async Task OrchestratorRunsCnkiToolsLayoutAuditCriticAndSemanticCompaction()
+    {
+        var project = CreateSampleProject("flagship.thesis.json", "基于知识图谱的智能问答研究", "测试");
+        var chapterId = project.Document.Content.Chapters[0].Id;
+
+        // Generate a real PDF with one text element placed outside page width to trigger layout overflow detection
+        var pdfPath = Path.Combine(directory, "candidate.pdf");
+        using (var builder = new UglyToad.PdfPig.Writer.PdfDocumentBuilder())
+        {
+            var font = builder.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.Helvetica);
+            var page = builder.AddPage(595, 842);
+            page.AddText("Normal line", 12, new UglyToad.PdfPig.Core.PdfPoint(60, 760), font);
+            page.AddText("Overflowing table header extending past right margin", 12, new UglyToad.PdfPig.Core.PdfPoint(560, 720), font);
+            File.WriteAllBytes(pdfPath, builder.Build());
+        }
+
+        var cnkiStub = new StubCnkiBridge();
+        var session = new AgentSessionDocument();
+        // Pre-fill 24 older dialog messages so semantic compaction triggers (>= 10 aged messages beyond last 14)
+        for (var i = 0; i < 24; i++)
+        {
+            session.Messages.Add(new AgentMessage { Role = i % 2 == 0 ? "user" : "assistant", Content = $"历史第 {i + 1} 轮讨论关于知识图谱与实体链接的方法。" });
+        }
+
+        var llmCallCount = 0;
+        var mockClient = new ScriptedLlmClient(
+            // Call 1: Semantic compaction call (OverrideThinking == false, no tools)
+            req =>
+            {
+                llmCallCount++;
+                Assert.False(req.OverrideThinking);
+                Assert.Empty(req.Tools);
+                return new LlmChatResponse { Content = "已定稿：采用知识图谱问答架构；术语统一为 KGQA。" };
+            },
+            // Call 2: Agent step 1 calls cnki_search + cnki_detail + get_layout_audit + propose_section_blocks
+            req =>
+            {
+                llmCallCount++;
+                Assert.Contains("KGQA", req.Messages[^1].Content, StringComparison.Ordinal);
+                return new LlmChatResponse
+                {
+                    ReasoningContent = "先检索知网文献并检查导出 PDF 的版面越界情况。",
+                    ToolCalls =
+                    [
+                        new AgentToolCall { Id = "t1", Name = "cnki_search", ArgumentsJson = """{"query":"知识图谱 问答","size":5}""" },
+                        new AgentToolCall { Id = "t2", Name = "cnki_detail", ArgumentsJson = """{"paperUrl":"https://kns.cnki.net/kcms2/article/abstract?v=test"}""" },
+                        new AgentToolCall { Id = "t3", Name = "get_layout_audit", ArgumentsJson = "{}" },
+                        new AgentToolCall
+                        {
+                            Id = "t4",
+                            Name = "propose_section_blocks",
+                            ArgumentsJson = $$"""{"nodeId":"{{chapterId}}","title":"补充知识图谱综述与引用","rationale":"基于知网文献补充研究现状","action":"replaceAll","blocks":[{"type":"paragraph","text":"知识图谱在智能问答中具有重要作用[1]。"},{"type":"paragraph","text":"第二段说明实验方案。"}]}"""
+                        }
+                    ]
+                };
+            },
+            // Call 3: Agent final reply after tool results
+            req =>
+            {
+                llmCallCount++;
+                Assert.Contains(req.Messages, m => m.Role == "tool" && m.ToolName == "get_layout_audit" && m.Content.Contains("outside the page", StringComparison.Ordinal));
+                return new LlmChatResponse { Content = "已基于知网文献生成修订提案，并检测到 PDF 存在越界文本。" };
+            },
+            // Call 4: Independent Academic Critic pass
+            req =>
+            {
+                llmCallCount++;
+                Assert.False(req.OverrideThinking);
+                return new LlmChatResponse
+                {
+                    Content = """{"summary":"逻辑清晰，引用真实可靠。","strengths":["引用了知网真实文献"],"issues":["建议补充对比实验指标"],"suggestedNextStep":"继续起草第2章方法设计"}"""
+                };
+            });
+
+        var orchestrator = new ThesisAgentOrchestrator(mockClient, cnkiBridge: cnkiStub);
+        var result = await orchestrator.RunTurnAsync(
+            project,
+            design: null,
+            new AiProviderSettings { Model = "deepseek-flash" },
+            "sk-test",
+            session,
+            "检索知网并补充绪论，同时检查版面",
+            activeNodeId: chapterId,
+            latestPdfPath: pdfPath,
+            runCriticOnProposals: true);
+
+        Assert.Equal(4, llmCallCount);
+        Assert.Equal("已定稿：采用知识图谱问答架构；术语统一为 KGQA。", session.CompactedSummary);
+        Assert.Equal(11, session.CompactedMessageCount);
+        Assert.NotNull(result.AssistantMessage.CriticReport);
+        Assert.Contains("引用真实可靠", result.AssistantMessage.CriticReport!.Summary, StringComparison.Ordinal);
+        Assert.Single(result.AssistantMessage.CriticReport.Issues);
+
+        // Verify cnki_detail automatically saved paper + GB/T 7714 citation into local literature library
+        var savedLit = LiteratureLibraryStore.Load(project).Documents;
+        Assert.Contains(savedLit, d => d.Format == "cnki" && d.Title.Contains("知识图谱问答", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task LineDiffAndPerBlockCherryPickingApplyOnlyCheckedBlocks()
+    {
+        var diff = AgentProposalDiff.ComputeLineDiff("第一段\n旧第二段\n第三段", "第一段\n新第二段\n新增段落\n第三段");
+        Assert.Contains(diff, d => d.Kind == "unchanged" && d.Text == "第一段");
+        Assert.Contains(diff, d => d.Kind == "removed" && d.Text == "旧第二段");
+        Assert.Contains(diff, d => d.Kind == "added" && d.Text == "新第二段");
+        Assert.Contains(diff, d => d.Kind == "added" && d.Text == "新增段落");
+
+        var projectPath = Path.Combine(directory, "cherry.thesis.json");
+        using var vm = new WorkspaceViewModel(directory);
+        await vm.CreateAsync(projectPath, "分块勾选测试", "作者");
+        var chapterId = vm.Outline.First(o => o.Kind == "chapter").Id;
+        var proposal = new AgentEditProposal
+        {
+            Kind = "sectionBlocks",
+            Title = "三块草案",
+            NodeId = chapterId,
+            BlockOperations =
+            [
+                new AgentBlockEditOperation
+                {
+                    Action = "replaceAll",
+                    Blocks =
+                    [
+                        new ThesisContentBlock { Text = "保留第一段" },
+                        new ThesisContentBlock { Text = "跳过第二段" },
+                        new ThesisContentBlock { Type = "equation", Latex = @"a^2 + b^2 = c^2", DisplayEquation = true }
+                    ]
+                }
+            ]
+        };
+
+        // Select only block 0 and block 2 (skip block 1)
+        var outcome = await vm.ApplyAgentProposalWithSelectionAsync(proposal, new HashSet<int> { 0, 2 });
+        Assert.True(outcome.Applied);
+        Assert.Equal("applied", proposal.Status);
+        Assert.Equal(2, vm.EditorBlocks.Count);
+        Assert.Equal("保留第一段", ContentEditing.Text(vm.EditorBlocks[0]));
+        Assert.Equal("equation", vm.EditorBlocks[1].Type);
+    }
+
+    private sealed class StubCnkiBridge : ICnkiSearchBridge
+    {
+        public Task<(bool Available, string VersionOrError)> ProbeAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult((true, "cnki version 2.2.0"));
+
+        public Task<CnkiSearchOutcome> SearchAsync(CnkiSearchRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new CnkiSearchOutcome(
+                true,
+                0,
+                "知网检索成功，返回 1 篇文献。",
+                [
+                    new CnkiPaperEntry
+                    {
+                        Seq = 1,
+                        Title = "基于知识图谱问答的关键技术研究",
+                        Authors = "王强, 刘敏",
+                        Source = "软件学报",
+                        Year = "2024",
+                        Cited = "85",
+                        Url = "https://kns.cnki.net/kcms2/article/abstract?v=test",
+                        Citation = "[1] 王强, 刘敏. 基于知识图谱问答的关键技术研究[J]. 软件学报, 2024, 35(4): 1-15."
+                    }
+                ]));
+
+        public Task<CnkiDetailOutcome> GetDetailAsync(string paperUrl, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new CnkiDetailOutcome(
+                true,
+                0,
+                "已获取详情",
+                "{}",
+                "基于知识图谱问答的关键技术研究",
+                "王强, 刘敏",
+                "2024",
+                "软件学报",
+                "本文系统分析了面向复杂多跳问题的知识图谱问答方法。",
+                "[1] 王强, 刘敏. 基于知识图谱问答的关键技术研究[J]. 软件学报, 2024, 35(4): 1-15."));
+    }
+
     private sealed class StubHttpHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

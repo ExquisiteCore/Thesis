@@ -228,19 +228,22 @@
             <RowDefinition Height="Auto"/>
           </Grid.RowDefinitions>
           <Grid Padding="12,10,12,6" ColumnSpacing="4">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <ComboBox x:Name="AgentSessionSelector" HorizontalAlignment="Stretch" PlaceholderText="当前对话" SelectionChanged="AgentSession_SelectionChanged"/>
-            <Button Grid.Column="1" Click="AgentNewSession_Click" Padding="8,6" ToolTipService.ToolTip="新建对话"><FontIcon Glyph="&#xE710;" FontSize="13"/></Button>
-            <Button Grid.Column="2" Click="AgentDeleteSession_Click" Padding="8,6" ToolTipService.ToolTip="删除当前对话"><FontIcon Glyph="&#xE74D;" FontSize="13"/></Button>
-            <Button Grid.Column="3" Click="AgentMemory_Click" Padding="8,6" ToolTipService.ToolTip="查看项目长期记忆（术语与偏好）"><FontIcon Glyph="&#xE82D;" FontSize="13"/></Button>
-            <Button Grid.Column="4" Click="OpenSettings_Click" Padding="8,6" ToolTipService.ToolTip="配置 DeepSeek API 与模型"><FontIcon Glyph="&#xE713;" FontSize="13"/></Button>
+            <Button Grid.Column="1" Click="AgentNewSession_Click" Padding="7,6" ToolTipService.ToolTip="新建对话"><FontIcon Glyph="&#xE710;" FontSize="13"/></Button>
+            <Button Grid.Column="2" Click="AgentDeleteSession_Click" Padding="7,6" ToolTipService.ToolTip="删除当前对话"><FontIcon Glyph="&#xE74D;" FontSize="13"/></Button>
+            <Button x:Name="AgentLiteratureButton" Grid.Column="3" Click="AgentLiterature_Click" Padding="7,6" ToolTipService.ToolTip="本地 PDF/BibTeX 文献库与知网（CNKI）检索"><FontIcon Glyph="&#xE8F1;" FontSize="13"/></Button>
+            <Button Grid.Column="4" Click="AgentMemory_Click" Padding="7,6" ToolTipService.ToolTip="查看项目长期记忆（术语与偏好）"><FontIcon Glyph="&#xE82D;" FontSize="13"/></Button>
+            <Button Grid.Column="5" Click="OpenSettings_Click" Padding="7,6" ToolTipService.ToolTip="配置 DeepSeek API 与模型"><FontIcon Glyph="&#xE713;" FontSize="13"/></Button>
           </Grid>
           <ScrollViewer Grid.Row="1" Padding="12,4,12,8" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
             <StackPanel Orientation="Horizontal" Spacing="6">
-              <Button Content="题目生大纲" Click="AgentOutlineFromTitle_Click" Padding="10,5" FontSize="12" ToolTipService.ToolTip="根据当前论文题目规划完整章节大纲"/>
-              <Button Content="起草本章" Click="AgentDraftSection_Click" Padding="10,5" FontSize="12" ToolTipService.ToolTip="起草当前选中章节的学术初稿"/>
-              <Button Content="按大纲起草" Click="AgentDraftOutline_Click" Padding="10,5" FontSize="12" ToolTipService.ToolTip="按当前大纲顺序批量起草空白章节"/>
-              <Button Content="导师批注" Click="AgentAdvisorComments_Click" Padding="10,5" FontSize="12" ToolTipService.ToolTip="粘贴导师或审稿意见生成对应修订提案"/>
+              <Button Content="题目生大纲" Click="AgentOutlineFromTitle_Click" Padding="9,5" FontSize="12" ToolTipService.ToolTip="根据当前论文题目规划完整章节大纲"/>
+              <Button Content="起草本章" Click="AgentDraftSection_Click" Padding="9,5" FontSize="12" ToolTipService.ToolTip="起草当前选中章节的学术初稿"/>
+              <Button Content="按大纲起草" Click="AgentDraftOutline_Click" Padding="9,5" FontSize="12" ToolTipService.ToolTip="规划+起草+独立学术审校流水线"/>
+              <Button Content="学术审校" Click="AgentCritiquePaper_Click" Padding="9,5" FontSize="12" ToolTipService.ToolTip="以答辩评审视角审查全篇逻辑、术语与引文"/>
+              <Button Content="导师批注" Click="AgentAdvisorComments_Click" Padding="9,5" FontSize="12" ToolTipService.ToolTip="粘贴导师或审稿意见生成对应修订提案"/>
+              <Button Content="版面诊断" Click="AgentAuditLayout_Click" Padding="9,5" FontSize="12" ToolTipService.ToolTip="读取已导出 PDF 真实版面问题并提出修改提案"/>
             </StackPanel>
           </ScrollViewer>
           <Border x:Name="AgentTaskPlanBorder" Grid.Row="2" Visibility="Collapsed" Margin="12,0,12,8" Padding="10,8" CornerRadius="6" Background="{ThemeResource ThesisPaperBrush}" BorderBrush="{ThemeResource ThesisRuleBrush}" BorderThickness="1">
@@ -350,7 +353,7 @@
     </Grid>
     <Grid x:Name="PreviewPanel" Grid.Row="2" Padding="24" RowSpacing="12" Visibility="Collapsed">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><StackPanel Orientation="Horizontal" Spacing="12"><Button Content="刷新快速预览" Click="RefreshPreview_Click"/><CheckBox x:Name="PreviewCurrent" Content="只看当前章节" IsChecked="True" Checked="PreviewScope_Changed" Unchecked="PreviewScope_Changed"/><Button Content="查看已导出 PDF" Click="PdfPreview_Click"/><Button Content="上一段 / 页" Click="PreviewPrevious_Click"/><Button Content="下一段 / 页" Click="PreviewNext_Click"/><TextBlock x:Name="PreviewPosition" VerticalAlignment="Center"/><Slider x:Name="PreviewZoom" Width="150" Minimum="60" Maximum="150" Value="100" ValueChanged="PreviewZoom_Changed" AutomationProperties.Name="预览缩放"/></StackPanel></ScrollViewer>
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><StackPanel Orientation="Horizontal" Spacing="12"><Button Content="刷新快速预览" Click="RefreshPreview_Click"/><CheckBox x:Name="PreviewCurrent" Content="只看当前章节" IsChecked="True" Checked="PreviewScope_Changed" Unchecked="PreviewScope_Changed"/><Button Content="查看已导出 PDF" Click="PdfPreview_Click"/><Button Content="AI 版面诊断" Click="AgentAuditLayout_Click" IsEnabled="{Binding CanEdit}" ToolTipService.ToolTip="调用内置 PDF 审计并让 AI 给出排版修正建议"/><Button Content="上一段 / 页" Click="PreviewPrevious_Click"/><Button Content="下一段 / 页" Click="PreviewNext_Click"/><TextBlock x:Name="PreviewPosition" VerticalAlignment="Center"/><Slider x:Name="PreviewZoom" Width="150" Minimum="60" Maximum="150" Value="100" ValueChanged="PreviewZoom_Changed" AutomationProperties.Name="预览缩放"/></StackPanel></ScrollViewer>
       <TextBlock x:Name="PreviewNotice" Grid.Row="1" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
       <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto"><Border x:Name="PreviewPaper" Width="794" HorizontalAlignment="Center" Background="White" Padding="60" Margin="0,8,0,24" CornerRadius="4"><StackPanel x:Name="PreviewBlocks" Spacing="14"/></Border></ScrollViewer>
     </Grid>

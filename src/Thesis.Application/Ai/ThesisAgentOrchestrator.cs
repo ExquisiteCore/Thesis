@@ -15,6 +15,8 @@ public sealed class AgentTurnCallbacks
     public Action<AgentEditProposal>? OnProposalCreated { get; init; }
     public Action<IReadOnlyList<AgentTaskStep>>? OnPlanUpdated { get; init; }
     public Action<ThesisAgentMemory>? OnMemoryUpdated { get; init; }
+    public Action? OnLiteratureUpdated { get; init; }
+    public Action<AgentCriticReport>? OnCriticCompleted { get; init; }
     public Action<AiUsageStats>? OnUsageUpdated { get; init; }
 }
 
@@ -31,9 +33,13 @@ public sealed class AgentTurnResult
 /// keeps a cache-friendly static prefix, passes reasoning_content back across tool loops,
 /// executes read-only tools autonomously, and emits structured diff proposals for human approval.
 /// </summary>
-public sealed class ThesisAgentOrchestrator(ILlmClient client, ThesisAgentToolRegistry? registry = null)
+public sealed class ThesisAgentOrchestrator(
+    ILlmClient client,
+    ThesisAgentToolRegistry? registry = null,
+    ICnkiSearchBridge? cnkiBridge = null)
 {
     private readonly ThesisAgentToolRegistry tools = registry ?? ThesisAgentToolRegistry.CreateDefault();
+    private readonly ICnkiSearchBridge? cnki = cnkiBridge;
 
     public async Task<AgentTurnResult> RunTurnAsync(
         OpenThesisProject project,
@@ -45,6 +51,9 @@ public sealed class ThesisAgentOrchestrator(ILlmClient client, ThesisAgentToolRe
         string? activeNodeId = null,
         string? activeSelectionText = null,
         AgentTurnCallbacks? callbacks = null,
+        string? latestPdfPath = null,
+        bool runCriticOnProposals = false,
+        bool forceCritic = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(project);
@@ -61,7 +70,7 @@ public sealed class ThesisAgentOrchestrator(ILlmClient client, ThesisAgentToolRe
         }
 
         var memory = AgentMemoryStore.Load(project);
-        CompactOlderHistoryIfNeeded(session);
+        await CompactOlderHistorySemanticallyAsync(settings, apiKey, session, cancellationToken).ConfigureAwait(false);
 
         var toolContext = new AgentToolContext
         {
@@ -71,8 +80,11 @@ public sealed class ThesisAgentOrchestrator(ILlmClient client, ThesisAgentToolRe
             Memory = memory,
             ActiveNodeId = activeNodeId,
             ActiveSelectionText = activeSelectionText,
+            LatestPdfPath = latestPdfPath,
+            CnkiBridge = cnki,
             OnPlanUpdated = callbacks?.OnPlanUpdated,
-            OnMemoryUpdated = callbacks?.OnMemoryUpdated
+            OnMemoryUpdated = callbacks?.OnMemoryUpdated,
+            OnLiteratureUpdated = callbacks?.OnLiteratureUpdated
         };
 
         var workingMessages = BuildWireMessages(project, design, memory, settings, session, activeNodeId, activeSelectionText);
@@ -218,6 +230,23 @@ public sealed class ThesisAgentOrchestrator(ILlmClient client, ThesisAgentToolRe
             }
         }
 
+        AgentCriticReport? criticReport = null;
+        if ((forceCritic || (runCriticOnProposals && toolContext.Proposals.Count > 0)) && !cancellationToken.IsCancellationRequested)
+        {
+            var (report, criticUsage) = await RunAcademicCriticAsync(
+                project, design, memory, settings, apiKey, toolContext.Proposals, cancellationToken).ConfigureAwait(false);
+            if (criticUsage is not null)
+            {
+                turnUsage.Add(criticUsage);
+                callbacks?.OnUsageUpdated?.Invoke(turnUsage);
+            }
+            if (report is not null)
+            {
+                criticReport = report;
+                callbacks?.OnCriticCompleted?.Invoke(report);
+            }
+        }
+
         var assistantMessage = new AgentMessage
         {
             Role = "assistant",
@@ -229,6 +258,7 @@ public sealed class ThesisAgentOrchestrator(ILlmClient client, ThesisAgentToolRe
             ReasoningContent = combinedReasoning.Length > 0 ? combinedReasoning.ToString() : null,
             ToolTraces = traces,
             Proposals = [.. toolContext.Proposals],
+            CriticReport = criticReport,
             Usage = turnUsage
         };
 
@@ -244,7 +274,119 @@ public sealed class ThesisAgentOrchestrator(ILlmClient client, ThesisAgentToolRe
         };
     }
 
-    private static void CompactOlderHistoryIfNeeded(AgentSessionDocument session)
+    public async Task<(AgentCriticReport? Report, AiUsageStats? Usage)> RunAcademicCriticAsync(
+        OpenThesisProject project,
+        TemplateDesign? design,
+        ThesisAgentMemory memory,
+        AiProviderSettings settings,
+        string apiKey,
+        IReadOnlyList<AgentEditProposal> draftProposals,
+        CancellationToken cancellationToken = default)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"论文题目：{project.Document.Content.Title}");
+        if (!string.IsNullOrWhiteSpace(memory.ResearchGoal)) sb.AppendLine($"研究目标：{memory.ResearchGoal}");
+        if (memory.Glossary.Count > 0)
+            sb.AppendLine("统一术语表：" + string.Join("；", memory.Glossary.Select(kv => $"{kv.Key}={kv.Value}")));
+        if (design is not null && design.Requirements.Count > 0)
+            sb.AppendLine("学校要求：" + string.Join("；", design.Requirements.Select(r => $"{r.Id}({r.Kind}, min={r.Minimum}, max={r.Maximum})")));
+
+        if (draftProposals.Count > 0)
+        {
+            sb.AppendLine("\n【本次新起草的待审阅提案】");
+            foreach (var p in draftProposals)
+            {
+                sb.AppendLine($"- 提案「{p.Title}」({p.Kind}, 目标={p.NodeLabel ?? p.NodeId ?? "全局"})");
+                sb.AppendLine(p.AfterPreview);
+            }
+        }
+        else
+        {
+            sb.AppendLine("\n【当前论文各章现状摘要】");
+            foreach (var ch in project.Document.Content.Chapters)
+            {
+                var blocks = ContentEditing.Read(ch.Paragraphs, ch.Blocks, ch.Tables);
+                sb.AppendLine($"## {ch.Title}（{blocks.Count} 块）");
+                sb.AppendLine(AgentProposalApplier.FormatBlocksPreview(blocks, 500));
+            }
+        }
+
+        try
+        {
+            var response = await client.CompleteAsync(
+                new LlmChatRequest
+                {
+                    Settings = settings,
+                    ApiKey = apiKey,
+                    Messages =
+                    [
+                        new AgentMessage
+                        {
+                            Role = "system",
+                            Content = """
+                                你是严谨的高校学位论文答辩评审专家（Academic Critic），负责独立审校刚起草或已有的论文内容。
+                                请严格按以下 JSON 对象格式输出（不要输出 Markdown 围栏以外的多余文字）：
+                                {
+                                  "summary": "一句话总体评价",
+                                  "strengths": ["优点1", "优点2"],
+                                  "issues": ["具体可改进问题1（指出章节、逻辑、术语一致性或待核实引文/数据）"],
+                                  "suggestedNextStep": "建议作者下一步最优先微调或起草的动作"
+                                }
+                                """
+                        },
+                        new AgentMessage { Role = "user", Content = sb.ToString() }
+                    ],
+                    Tools = [],
+                    Stream = false,
+                    OverrideThinking = false,
+                    MaxTokens = 1200
+                },
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            var report = ParseCriticReport(response.Content);
+            return (report, response.Usage);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return (null, null);
+        }
+    }
+
+    private static AgentCriticReport ParseCriticReport(string raw)
+    {
+        var trimmed = raw.Trim();
+        var start = trimmed.IndexOf('{');
+        var end = trimmed.LastIndexOf('}');
+        if (start >= 0 && end > start)
+        {
+            var json = trimmed[start..(end + 1)];
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                var root = doc.RootElement;
+                var report = new AgentCriticReport
+                {
+                    Summary = root.TryGetProperty("summary", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() ?? "" : "",
+                    SuggestedNextStep = root.TryGetProperty("suggestedNextStep", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : ""
+                };
+                if (root.TryGetProperty("strengths", out var st) && st.ValueKind == JsonValueKind.Array)
+                    foreach (var item in st.EnumerateArray())
+                        if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } v) report.Strengths.Add(v);
+                if (root.TryGetProperty("issues", out var iss) && iss.ValueKind == JsonValueKind.Array)
+                    foreach (var item in iss.EnumerateArray())
+                        if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } v) report.Issues.Add(v);
+                if (!string.IsNullOrWhiteSpace(report.Summary) || report.Issues.Count > 0) return report;
+            }
+            catch (JsonException) { }
+        }
+        return new AgentCriticReport { Summary = trimmed };
+    }
+
+    private async Task CompactOlderHistorySemanticallyAsync(
+        AiProviderSettings settings,
+        string apiKey,
+        AgentSessionDocument session,
+        CancellationToken cancellationToken)
     {
         var dialogMessages = session.Messages.Where(m => m.Role is "user" or "assistant").ToList();
         const int keepRecent = 14;
@@ -252,6 +394,70 @@ public sealed class ThesisAgentOrchestrator(ILlmClient client, ThesisAgentToolRe
         if (compactTarget <= session.CompactedMessageCount) return;
 
         var newlyAged = dialogMessages.Skip(session.CompactedMessageCount).Take(compactTarget - session.CompactedMessageCount).ToList();
+        var agedChars = newlyAged.Sum(m => m.Content.Length);
+
+        // Trigger LLM semantic compaction when substantial uncompacted history accumulates (>= 10 messages or >= 12,000 chars).
+        if (newlyAged.Count >= 10 || agedChars >= 12_000)
+        {
+            try
+            {
+                var transcript = new StringBuilder();
+                if (!string.IsNullOrWhiteSpace(session.CompactedSummary))
+                {
+                    transcript.AppendLine("【既有历史摘要】");
+                    transcript.AppendLine(session.CompactedSummary);
+                    transcript.AppendLine();
+                }
+                transcript.AppendLine("【新增待归档对话】");
+                foreach (var item in newlyAged)
+                {
+                    var body = item.Content.Length <= 800 ? item.Content : item.Content[..800] + "…";
+                    var statuses = item.Proposals.Count > 0
+                        ? " | 提案：" + string.Join("；", item.Proposals.Select(p => $"{p.Title}({p.Status})"))
+                        : "";
+                    transcript.AppendLine($"[{item.Role}] {body}{statuses}");
+                }
+
+                var summaryResponse = await client.CompleteAsync(
+                    new LlmChatRequest
+                    {
+                        Settings = settings,
+                        ApiKey = apiKey,
+                        Messages =
+                        [
+                            new AgentMessage
+                            {
+                                Role = "system",
+                                Content = "请将以下论文协作历史压缩为不超过 600 字的结构化中文工作记忆，仅保留：1）已定稿的结构/内容决策；2）作者采纳与拒绝的偏好；3）未完成待办约定。严禁编造新事实。"
+                            },
+                            new AgentMessage { Role = "user", Content = transcript.ToString() }
+                        ],
+                        Tools = [],
+                        Stream = false,
+                        OverrideThinking = false,
+                        MaxTokens = 700
+                    },
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+
+                if (!string.IsNullOrWhiteSpace(summaryResponse.Content))
+                {
+                    session.CompactedSummary = summaryResponse.Content.Trim();
+                    session.CompactedMessageCount = compactTarget;
+                    session.TotalUsage.Add(summaryResponse.Usage);
+                    return;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Fall back smoothly to deterministic compaction.
+            }
+        }
+
+        CompactOlderHistoryDeterministic(session, newlyAged, compactTarget);
+    }
+
+    private static void CompactOlderHistoryDeterministic(AgentSessionDocument session, List<AgentMessage> newlyAged, int compactTarget)
+    {
         var sb = new StringBuilder();
         if (!string.IsNullOrWhiteSpace(session.CompactedSummary))
         {
@@ -330,11 +536,12 @@ public sealed class ThesisAgentOrchestrator(ILlmClient client, ThesisAgentToolRe
         2. 动手修改或起草前，先调用只读工具（get_project_outline、read_section、get_template_rules、run_project_checks、search_project）获取精确事实与上下文，避免凭空猜测。
         3. 若发现论文的核心研究目标、关键专业术语中英文译法或导师明确的写作偏好，调用 update_thesis_memory 沉淀到项目长期记忆，保证全篇术语与风格一致。
         4. 所有对论文的写入都必须通过结构化提案工具（propose_outline、propose_section_blocks、propose_front_matter、propose_requirements）提交给作者审阅确认，绝不要让用户手动复制大段文本。
-        5. 学术诚信红线：严禁凭空编造真实存在的学术参考文献作者/期刊/页码/DOI，或编造虚假实验结果数据。需要引用文献或实验数据时，请明确用【待补充真实文献】或【待填入实测数据】占位并提醒作者核实。
-        6. 公式规范：所有数学公式均以纯 LaTeX 源码通过 type="equation" 块提交（不要包含外层 $ 或 $$），并先调用 validate_latex 确认可无损转为 Word 原生 OMML（支持分式、根式、上下标、\left...\right、\sum/\int 等大型运算符、\hat/\bar/\vec/\overline、matrix/pmatrix/bmatrix/cases/aligned 等）。
-        7. 表格规范：需要展示对比指标或实验设计时，使用 type="table" 块提供清晰表头 headers、数据行 rows 与规范表题 caption。
-        8. 保护原稿对象：遇到标记为 ReadOnlyNative=true 或 Protected=true 的章节/块时，绝不覆盖，向用户说明原因并建议新建章节或先在界面解锁。
-        9. 默认使用严谨、克制、客观的中文学术书面语回复（英文摘要除外）；提交提案后简明总结改动要点与建议作者重点微调之处。
+        5. 真实文献与学术诚信红线：撰写国内外研究现状或需要引文支撑时，先用 list_literature / search_literature 检索项目本地 PDF/BibTeX 文献库，或调用 cnki_search / cnki_detail 通过本机知网 CLI 获取真实论文与官方 GB/T 7714-2025 引文；严禁凭空编造不存在的文献作者/期刊/页码/DOI 或编造虚假实验结果数据。若本地库与知网均未找到真实依据，必须明确用【待补充真实文献】或【待填入实测数据】占位并提醒作者核实。
+        6. 版面闭环诊断：当用户反馈排版越界、孤行标题、页数超标或要求复核导出 PDF 时，先调用 get_layout_audit 读取真实 PDF 审计事实，再提出针对性精简或表格调整提案。
+        7. 公式规范：所有数学公式均以纯 LaTeX 源码通过 type="equation" 块提交（不要包含外层 $ 或 $$），并先调用 validate_latex 确认可无损转为 Word 原生 OMML（支持分式、根式、上下标、\left...\right、\sum/\int 等大型运算符、\hat/\bar/\vec/\overline、matrix/pmatrix/bmatrix/cases/aligned 等）。
+        8. 表格规范：需要展示对比指标或实验设计时，使用 type="table" 块提供清晰表头 headers、数据行 rows 与规范表题 caption。
+        9. 保护原稿对象：遇到标记为 ReadOnlyNative=true 或 Protected=true 的章节/块时，绝不覆盖，向用户说明原因并建议新建章节或先在界面解锁。
+        10. 默认使用严谨、克制、客观的中文学术书面语回复（英文摘要除外）；提交提案后简明总结改动要点与建议作者重点微调之处。
         """;
 
     private static string BuildProjectContextSnapshot(
@@ -352,6 +559,8 @@ public sealed class ThesisAgentOrchestrator(ILlmClient client, ThesisAgentToolRe
         if (!string.IsNullOrWhiteSpace(content.Author)) sb.AppendLine($"作者：{content.Author}");
         if (design is not null) sb.AppendLine($"模板：{design.Name}（已配置 {design.Requirements.Count} 条学校要求）");
         sb.AppendLine($"全文字数：{ContentEditing.CountNonWhitespaceCharacters(content):N0} 字符");
+        var litCount = LiteratureLibraryStore.Load(project).Documents.Count;
+        if (litCount > 0) sb.AppendLine($"本地文献库：已导入 {litCount} 篇真实参考文献（可调用 list_literature / search_literature 检索引用）");
 
         if (!string.IsNullOrWhiteSpace(memory.ResearchGoal) || !string.IsNullOrWhiteSpace(memory.WritingStyle)
             || memory.Glossary.Count > 0 || memory.ReviewerPreferences.Count > 0)
@@ -453,6 +662,21 @@ public static class ThesisAgentPrompts
     public static string ExtractTemplateRequirements() =>
         """
         请调用 get_template_rules 与 get_project_outline，仔细阅读当前模板的识别说明（Notes）与已有规则，提取出明确可量化的学校内容要求（如摘要/结论字数范围、中英文关键词数量、期刊参考文献篇数、必含条款文本），并通过 propose_requirements 提交可审阅的规则草案。
+        """;
+
+    public static string CritiquePaper() =>
+        """
+        请以高校学位论文答辩评审专家视角，先调用 get_project_outline、get_template_rules、run_project_checks 与 list_literature，并抽查各核心章节正文（read_section），重点审查：
+        1. 论文整体逻辑闭环（题目→研究问题→方法→实验→结论是否前后呼应）；
+        2. 全篇术语、符号与中英文缩略语一致性；
+        3. 引文依据是否充分（若本地库或知网可补充真实文献，请一并指出或检索）；
+        4. 是否满足学校模板的内容要求与字数标准。
+        若发现明确可落地的修改点，请直接提交结构化修订提案（propose_section_blocks / propose_front_matter）。
+        """;
+
+    public static string AuditPdfLayout() =>
+        """
+        请先调用 get_layout_audit 读取最新导出校样 PDF 的真实版面诊断报告，并结合 get_project_outline 和相关章节正文（read_section），分析是否存在孤行标题、表格或文字越界、目录页码不一致或篇幅失衡问题；针对能通过文字精简、拆分长表或调整段落解决的问题，直接提交可审阅的结构化修订提案。
         """;
 
     public static string ApplyReviewerComments(string comments) =>
