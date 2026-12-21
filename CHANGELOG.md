@@ -1,5 +1,33 @@
 # 更新记录
 
+## 0.6.0 - 2026-12-21
+
+### 内置论文 AI 写作助手（DeepSeek-V4.1-Flash 原生接入）
+
+- 新增独立「设置」工作区，原生对接 DeepSeek 官方 API（默认 `deepseek-flash` / DeepSeek-V4.1-Flash，支持 `deepseek-v4-pro` 及任意 OpenAI 兼容接口）；API Key 仅使用 Windows DPAPI 加密存储在当前用户本机目录，支持环境变量回退与一键连接测试，绝不写入论文项目文件。
+- 构建纯 .NET 流式 Agent 引擎（`Thesis.Application.Ai`）：完整实现 DeepSeek 深度思考模式（`thinking` + `reasoning_effort` + 多轮工具循环内 `reasoning_content` 严格透传）、KV 前缀缓存稳定消息布局、前缀缓存命中率与预估费用统计、流式工具参数进度回报、Doom-Loop 防死循环熔断与超长会话 LLM 语义压缩。
+- 新增右侧「AI 助手」抽屉与 17 个论文领域插件工具，支持：由论文题目一键规划完整大纲、起草当前章节、按大纲启动 Planner → Writer → Academic Critic（独立答辩评审审校）流水线、编辑器选中文本行内润色/扩写/精简/纠错/转公式/转三线表、导师批注批量修订、检查页一键「AI 修复」、模板页「AI 提取学校要求」及多会话与跨会话长期记忆（术语表/研究目标/审稿偏好）。
+- 所有 AI 写回均以行级红绿高亮 Diff 提案呈现，支持展开完整对比、逐块勾选及卡内就地微调；应用前强制执行目标 SHA-256 冲突检测、LaTeX 语法校验与 `thesis-native` 原稿保护防火墙，并自动生成历史检查点与大纲撤销快照。
+
+### 真实文献依据与版面闭环诊断
+
+- 新增项目本地文献库（复用内置 `PdfPig`，零新增依赖）：支持导入 PDF、BibTeX（`.bib`）、TXT 与 Markdown 文献（SHA-256 自动去重），内置中英文双语检索与自动 GB/T 7714 引文生成。
+- 新增本机知网 CLI（`ExquisiteCore/cnki-search`）串行安全桥接：在「文献库与知网检索」窗口及 Agent 对话中可直接检索中国知网真实论文、获取详情与免登录官方 GB/T 7714-2025 引文并一键收藏入库或加入参考文献，触发风控时透明反馈且严禁编造文献。
+- 新增 `get_layout_audit` 只读工具与「版面诊断」入口，将已导出校样 PDF 的真实越界与版面审计结果回传 Agent，辅助提出针对性精简或表格调整提案。
+
+### 原生富文本与对象编辑器升级
+
+- 重构 WinUI 3 `RichEditBox` 正文排版：支持可调基础字号（默认 `15pt`，`12–26pt` 持久化）、`1.65` 倍行距、`8pt` 段后距与分级标题视觉字号；切换章节时完整重置默认字符与插入点格式，消除标题样式残留；以线性 `CharacterFormat` 扫描取代递归二分扫描并移除按键期全量 JSON 序列化，显著提升长章节输入流畅度。
+- 新增行首 Markdown 快捷排版（`#` / `##` / `###` / `-` / `1.` + 空格）、`Tab` / `Shift+Tab` 列表层级缩进、`Ctrl+0/1/2/3` 标题切换、`Ctrl+E` 行内代码、`Ctrl+Shift+X` 删除线、`Ctrl+Shift+Space` 清除格式、粘贴自动清理外部脏样式、`A- / A+` 字号缩放以及实时本节/选区/全文字数统计。
+- 升级对象卡片与编辑弹窗：支持双击编辑与一键「AI 优化」；表格编辑弹窗支持粘贴导入 Markdown 管道表及 Excel/CSV 数据；公式编辑弹窗新增常用 LaTeX 快捷符号栏。
+
+### 验证
+
+- 完整解决方案（`Thesis.slnx` 含 WinUI 3 GUI）与跨平台 CLI（`Thesis.Cli.slnf`）Release 构建均 0 警告、0 错误通过。
+- 353 项并行自动化单元测试通过（含 DeepSeek SSE/Thinking/Tool-Loop、DPAPI 密钥保护、KV 前缀缓存稳定、PDF/BibTeX 双语检索、CNKI 桥接、PDF 版面审计、Academic Critic、LLM 语义压缩与行级 Diff 分块勾选回归）。
+- WinUI 3 桌面实机 UI 冒烟测试 45 项通过（含设置页与 AI 助手抽屉实机校验）。
+- `profile-viewer` Node 单元测试通过。
+
 ## 0.5.0 - 2026-12-21
 
 ### 架构分层与引擎优化
