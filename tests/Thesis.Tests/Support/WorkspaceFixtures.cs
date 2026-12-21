@@ -1,6 +1,8 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+internal static partial class TestSupport
 {
-    static WorkspaceContext CreateInitializedWorkspace(string root)
+    internal static WorkspaceContext CreateInitializedWorkspace(string root)
     {
         Directory.CreateDirectory(root);
 
@@ -22,7 +24,7 @@ internal static partial class Program
             File.ReadAllBytes(sourceDoc));
     }
 
-    static WorkspaceContext CreateInitializedDocxWorkspace(string root)
+    internal static WorkspaceContext CreateInitializedDocxWorkspace(string root)
     {
         Directory.CreateDirectory(root);
 
@@ -44,7 +46,7 @@ internal static partial class Program
             File.ReadAllBytes(sourceDoc));
     }
 
-    static WorkspaceContext CreateInitializedFormatMatchDocxWorkspace(string root)
+    internal static WorkspaceContext CreateInitializedFormatMatchDocxWorkspace(string root)
     {
         Directory.CreateDirectory(root);
 
@@ -66,4 +68,8 @@ internal static partial class Program
             File.ReadAllBytes(sourceDoc));
     }
 
+    internal static TemplateApplicationPlan NativeApplicationPlan() => new()
+    {
+        Roles = new[] { "body", "image", "table" }.ToDictionary(x => x, _ => new TemplateRoleFormat())
+    };
 }

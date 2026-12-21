@@ -61,7 +61,6 @@ public sealed partial class MainWindow
         WorkspaceGrid.SizeChanged += (_, _) => UpdateWritingPanes();
         viewModel.Recent.CollectionChanged += (_, _) => RecentEmpty.Visibility = viewModel.Recent.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         RecentEmpty.Visibility = viewModel.Recent.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Closed += (_, _) => { externalTimer.Stop(); previewTimer.Stop(); previewJob?.Cancel(); };
     }
     private void ShowPage(string page)
     {
@@ -239,9 +238,7 @@ public sealed partial class MainWindow
     });
     private async void Diagnostics_Click(object sender, RoutedEventArgs e) => await RunAsync(async () =>
     {
-        var progIds = new[] { "Kwps.Application", "KWPS.Application.9", "Word.Application" };
-        var installed = progIds.Where(p => Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(p) is { } key && DisposeKey(key)).ToArray();
-        await DialogAsync("运行环境", $"版本：{typeof(App).Assembly.GetName().Version}\n系统：{Environment.OSVersion}\n.NET：{Environment.Version}\n\n内置：Markdown、Open XML 快速预览、PDF 读取与检查。\n最终排版：{(installed.Length > 0 ? string.Join("、", installed) : "未检测到 WPS / Word COM 注册") }\n\n偏好设置：{WorkspacePreferences.FilePath}\n项目历史：项目旁的 .thesis 目录", null);
+        var installed = Thesis.Host.WpsComAutomationHost.FindRegisteredProgIds("auto");
+        await DialogAsync("运行环境", $"版本：{typeof(App).Assembly.GetName().Version}\n系统：{Environment.OSVersion}\n.NET：{Environment.Version}\n\n内置：Markdown、Open XML 快速预览、PDF 读取与检查。\n最终排版：{(installed.Count > 0 ? string.Join("、", installed) : "未检测到 WPS / Word COM 注册")}\n\n偏好设置：{WorkspacePreferences.FilePath}\n项目历史：项目旁的 .thesis 目录", null);
     });
-    private static bool DisposeKey(Microsoft.Win32.RegistryKey key) { key.Dispose(); return true; }
 }

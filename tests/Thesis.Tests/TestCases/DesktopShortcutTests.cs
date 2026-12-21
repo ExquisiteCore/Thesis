@@ -1,6 +1,8 @@
 using System.Xml.Linq;
 using Xunit;
 
+namespace Thesis.Tests;
+
 public sealed class DesktopShortcutTests
 {
     private static readonly XNamespace Presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";

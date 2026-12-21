@@ -44,7 +44,7 @@ dotnet build Thesis.slnx --configuration Release
 - 项目的规范正文模型是按阅读顺序排列的段落、行内格式、表格、图片和公式内容块。GUI、CLI、项目包及 DOCX 生成复用 `Thesis.Schema`、`Thesis.Core` 与 `Thesis.Application`；GUI 不另存专用文件。旧 Markdown 章节原样保存不被迁移，开始原生编辑时转换为相同结构化模型。
 - Markdown 是互操作格式而非 GUI 编辑底层。导入/导出支持标题、列表、常见行内格式、表格、本地图片、公式以及用于保真的 `thesis-block` / `thesis-native` 围栏；无法无损表达的下划线和嵌套列表用结构化围栏保存。图片复制到项目 `assets/`，以 SHA-256 命名。
 - 写作支持编辑表格单元格并增减行列、图片题注/替代文字/宽度，以及存储 LaTeX 源式并即时呈现的公式。自动保存将这些对象放回正文原有顺序；原稿引用的复杂 Word 对象继续作为带 SHA-256 的源片段保护。
-- LaTeX 是公式规范源式，直接存入内容块。常用符号、分式、根式和上下标由共享 .NET 解析器输出 Word OMML 数学对象，GUI 使用轻量原生控件预览；未知命令保留其 LaTeX 文本。复杂环境、字体与 PDF 实际分页仍需在 WPS/Word 最终检查。
+- LaTeX 是公式规范源式，直接存入内容块。常用符号、分式、根式、上下标、可伸缩括号（`\left...\right`）、大型运算符上下限、上装饰/划线、矩阵与多行方程组由共享 .NET 解析器输出 Word OMML 数学对象，GUI 使用轻量原生控件预览；未知命令保留其 LaTeX 文本。复杂环境、字体与 PDF 实际分页仍需在 WPS/Word 最终检查。
 - 导入 `.md` / `.markdown`，一个 H1 为论文题目，H2 为章节，H3 为小节；摘要、Abstract、参考文献、致谢按名称识别。元信息可用 `thesis-metadata` JSON 代码块携带作者和关键词。
 - 原稿引用章节先保留结构不变；工具栏更多菜单中的“将本章转换为 Markdown”用于解除原稿快照锁定。转换后可编辑段落，复杂对象继续保留为带源文件指纹的 `thesis-native` 片段。
 - Markdown 导出会把 Markdown 无法直接表达的下划线和嵌套列表编码为 `thesis-block` 围栏；重新导入可恢复结构。HTML 不执行，远程图片需先下载到本地再导入。
@@ -55,7 +55,7 @@ dotnet build Thesis.slnx --configuration Release
 
 `Thesis.Gui`（WinUI 界面 / ViewModel）与 `Thesis.Cli`（命令协议）→ `Thesis.Application`（项目、模板库、导入导出、历史、预览编排、套版事务）→ `Core / Schema / OpenXml / Profile / Host`。复杂功能按模板、预览、工作区拆分；两端共享同一生成和校验服务。
 
-新增运行时依赖只有纯 .NET 的 Markdig 1.6.0（CommonMark 解析）和 PdfPig 0.1.16（PDF 读取）。继续使用既有 Open XML SDK 与 Windows App SDK，没有引入浏览器、Node、数据库或转换服务。旧 `pythonPath` 配置仍可选用 PyMuPDF 兼容审计器。
+新增运行时依赖只有纯 .NET 的 Markdig 1.6.0（CommonMark 解析）和 PdfPig 0.1.16（PDF 读取）。继续使用既有 Open XML SDK 与 Windows App SDK，没有引入浏览器、Node、数据库、Python 或外部转换服务。
 
 预览方案参考：[docx-preview](https://github.com/VolodymyrBaydalka/docxjs)、[Mammoth](https://github.com/mwilliamson/mammoth.js)、[ONLYOFFICE](https://api.onlyoffice.com/docs/docs-api/get-started/how-it-works/)、[DeepSeek Harness 本地 Office 预览设计](https://github.com/deepseek-ai/deepseek-harness/blob/master/.agents/notes/archived/architecture/2026-09-10-local-office-preview.zh.md)。Harness 使用 LibreOffice WASM 转 PDF，再由 PDF.js 显示；本项目按轻量原生预览要求选择 Open XML 重绘，避免内嵌完整排版引擎的启动、内存与发布成本。
 
@@ -201,12 +201,7 @@ CLI 参数适配
 
 ### 渲染与分页验收
 
-推荐选择最终阅读环境的 WPS/Office 完成更新、保存和 PDF 导出；也保留 LibreOffice 引擎。默认 PDF 审计已经内置。仅使用旧 PyMuPDF 审计器时才准备以下环境：
-
-```powershell
-uv venv .venv
-uv pip install --python .venv/Scripts/python.exe PyMuPDF==2.0
-```
+推荐选择最终阅读环境的 WPS/Office 完成更新、保存和 PDF 导出；也保留 LibreOffice 引擎。PDF 文字、页码与越界审计完全由内置纯 .NET（PdfPig）引擎完成，不依赖 Python。
 
 把以下配置保存为项目根目录的 `render.json`，按本机安装位置填写可执行文件路径；相对路径以配置文件所在目录解析：
 
@@ -218,7 +213,7 @@ uv pip install --python .venv/Scripts/python.exe PyMuPDF==2.0
 }
 ```
 
-`pythonPath` 可省略，使用内置 .NET 审计；显式配置该路径时启用旧 PyMuPDF 审计器。`engine` 支持 `wps`、`word`、`auto` 和 `libreoffice`。选择 LibreOffice 时另设 `libreOfficePath`。Office COM 通过 STA 工作进程运行，受 `timeoutSeconds` 限制；同一个引擎完成 DOCX 最终化和 PDF 导出。`doctor --render-config render.json` 检查基础依赖。WPS 目录刷新可能重建目录引用书签，因此页码验证使用独立目标书签，并对照 PDF 的真实页面。
+`engine` 支持 `wps`、`word`、`auto` 和 `libreoffice`（旧配置文件中遗留的 `pythonPath` 字段会被忽略）。选择 LibreOffice 时另设 `libreOfficePath`。Office COM 通过 STA 工作进程运行，受 `timeoutSeconds` 限制；同一个引擎完成 DOCX 最终化和 PDF 导出。`doctor --render-config render.json` 检查基础依赖。WPS 目录刷新可能重建目录引用书签，因此页码验证使用独立目标书签，并对照 PDF 的真实页面。
 
 ```powershell
 .\Thesis.Cli.exe apply-template --doc source.docx --template template.docx --plan bound-plan.json --out final.docx --report final.json --render-config render.json --pdf final.pdf --workdir render-evidence

@@ -15,9 +15,42 @@ namespace Thesis.OpenXml;
 /// Applies an explicit, reviewed zone plan without flattening source DOCX content to text.
 /// The template package supplies stationery; source blocks retain tables, drawings and inline content.
 /// </summary>
-public static class OpenXmlTemplateApplicator
+public static partial class OpenXmlTemplateApplicator
 {
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+
+    [GeneratedRegex(@"^第\s*[一二三四五六七八九十0-9]+\s*章")]
+    private static partial Regex ChapterHeadingPattern();
+
+    [GeneratedRegex(@"^\d+\.\d+\.\d+\s")]
+    private static partial Regex Heading3Pattern();
+
+    [GeneratedRegex(@"^\d+\.\d+\s")]
+    private static partial Regex Heading2Pattern();
+
+    [GeneratedRegex(@"^表\s*\d+[.－-]\d+")]
+    private static partial Regex TableCaptionPattern();
+
+    [GeneratedRegex(@"^图\s*\d+[.－-]\d+")]
+    private static partial Regex FigureCaptionPattern();
+
+    [GeneratedRegex(@"(\[\d+\]|\n)")]
+    private static partial Regex CitationSplitPattern();
+
+    [GeneratedRegex(@"^\[\d+\]$")]
+    private static partial Regex CitationSegmentPattern();
+
+    [GeneratedRegex(@"(?:^|;)\s*width:([\d.]+)pt", RegexOptions.IgnoreCase)]
+    private static partial Regex VmlWidthPattern();
+
+    [GeneratedRegex(@"(?:^|;)\s*height:([\d.]+)pt", RegexOptions.IgnoreCase)]
+    private static partial Regex VmlHeightPattern();
+
+    [GeneratedRegex(@"\bwidth:[\d.]+pt", RegexOptions.IgnoreCase)]
+    private static partial Regex VmlWidthReplacePattern();
+
+    [GeneratedRegex(@"\bheight:[\d.]+pt", RegexOptions.IgnoreCase)]
+    private static partial Regex VmlHeightReplacePattern();
 
     public static TemplateApplicationReport Apply(string sourcePath, string templatePath, TemplateApplicationPlan plan, string outputPath)
     {
@@ -26,17 +59,18 @@ public static class OpenXmlTemplateApplicator
         var sourceFull = Path.GetFullPath(sourcePath);
         var templateFull = Path.GetFullPath(templatePath);
         var outputFull = Path.GetFullPath(outputPath);
-        if (new[] { sourceFull, templateFull }.Contains(outputFull, StringComparer.OrdinalIgnoreCase))
-            throw new ArgumentException("Template application must not overwrite either input.");
-        if (plan.SchemaVersion != "1.0" || plan.Blocks is null || plan.Blocks.Count == 0 || plan.Roles is null)
-            throw new ArgumentException("A version 1.0 plan with blocks and roles is required.");
-        if (plan.ContentWidthTwips <= 0 || plan.ContentWidthTwips > 20000)
-            throw new ArgumentException("Content width must be between 1 and 20000 twips.");
-        if (plan.Blocks.Any(x => x is null) || plan.Blocks.Count(x => x.FinalSection) != 1
-            || plan.Blocks[^1].Type != "section" || !plan.Blocks[^1].FinalSection)
-            throw new ArgumentException("The plan must contain exactly one final section, as its last block.");
+        ValidatePlan(sourceFull, templateFull, outputFull, plan);
+
         var temp = outputFull + ".template-" + Guid.NewGuid().ToString("N") + ".tmp";
-        var report = new TemplateApplicationReport { Source = sourceFull, Template = templateFull, Output = outputFull, Preflight = checkedPlan.Report, PendingReviews = [.. plan.PendingReviews] };
+        var report = new TemplateApplicationReport
+        {
+            Source = sourceFull,
+            Template = templateFull,
+            Output = outputFull,
+            Preflight = checkedPlan.Report,
+            PendingReviews = [.. plan.PendingReviews]
+        };
+
         try
         {
             File.Copy(templateFull, temp, overwrite: false);
@@ -56,76 +90,24 @@ public static class OpenXmlTemplateApplicator
                 TemplateHeaderFieldTransfer.Remap(main, plan);
                 var sourceTransfer = new OpenXmlSourceTransfer(sourceMain, main, "source_");
                 body.RemoveAllChildren();
-                var tocMarkers = new List<Paragraph>();
+                var tocMarkers = new List<(Paragraph Marker, int ContentWidthTwips)>();
                 var requestedWidth = plan.ContentWidthTwips;
-                foreach (var (block, blockIndex) in plan.Blocks.Select((b, i) => (b, i)))
+
+                for (var blockIndex = 0; blockIndex < plan.Blocks.Count; blockIndex++)
                 {
-                    var availableHeight = int.MaxValue;
-                    var nextSection = plan.Blocks.Skip(blockIndex).FirstOrDefault(b => b.Type == "section");
-                    if (nextSection is not null)
-                    {
-                        var layout = sectionSamples[nextSection.SectionTemplateIndex];
-                        var margins = layout.GetFirstChild<PageMargin>();
-                        var available = (int)(layout.GetFirstChild<PageSize>()?.Width?.Value ?? 11906) - (int)(margins?.Left?.Value ?? 0) - (int)(margins?.Right?.Value ?? 0) - (int)(margins?.Gutter?.Value ?? 0);
-                        var columns = nextSection.ColumnCount ?? layout.GetFirstChild<Columns>()?.ColumnCount?.Value ?? 1;
-                        availableHeight = (int)(layout.GetFirstChild<PageSize>()?.Height?.Value ?? 16838) - (margins?.Top?.Value ?? 0) - (margins?.Bottom?.Value ?? 0) - 720;
-                        var gap = int.TryParse(layout.GetFirstChild<Columns>()?.Space?.Value, out var spacing) ? spacing : 720;
-                        plan.ContentWidthTwips = Math.Min(requestedWidth, Math.Max(1, (available - (columns - 1) * gap) / Math.Max(columns, 1)));
-                    }
+                    var block = plan.Blocks[blockIndex];
+                    var (effectiveWidth, availableHeight) = ComputeSectionDimensions(plan, blockIndex, sectionSamples, requestedWidth);
                     switch (block.Type)
                     {
                         case "sourceRange":
                         case "templateRange":
-                            var isSource = block.Type == "sourceRange";
-                            var candidates = isSource ? sourceBlocks : templateBlocks;
-                            if (block.Start < 0 || block.End <= block.Start || block.End > candidates.Length)
-                                throw new ArgumentException($"Invalid {block.Type} [{block.Start}, {block.End}).");
-                            for (var i = block.Start; i < block.End; i++)
-                            {
-                                if (candidates[i] is SectionProperties) continue;
-                                if (isSource && !usedSourceBlocks.Add(i))
-                                    throw new ArgumentException($"Source block {i} was included more than once.");
-                                var clone = candidates[i].CloneNode(true);
-                                RemoveReviewMarkup(clone);
-                                if (!isSource) TemplateSampleText.RemoveInstructionShapes(clone);
-                                foreach (var paragraph in Paragraphs(clone))
-                                    paragraph.ParagraphProperties?.RemoveAllChildren<SectionProperties>();
-                                if (block.ParagraphTexts.TryGetValue(i, out var replacement))
-                                {
-                                    if (clone is not Paragraph p) throw new ArgumentException("Paragraph text overrides require a paragraph block.");
-                                    ReplaceParagraphText(p, replacement);
-                                }
-                                if (clone is Table coverTable)
-                                foreach (var (address, value) in block.CellTexts)
-                                {
-                                    var coordinates = address.Split(',').Select(int.Parse).ToArray();
-                                    if (coordinates.Length != 2) throw new ArgumentException("Cell address must be row,column.");
-                                    var cell = coverTable.Elements<TableRow>().ElementAt(coordinates[0]).Elements<TableCell>().ElementAt(coordinates[1]);
-                                    var paragraph = cell.Elements<Paragraph>().FirstOrDefault() ?? cell.AppendChild(new Paragraph());
-                                    ReplaceParagraphText(paragraph, value);
-                                }
-                                ReplaceText(clone, isSource ? plan.SourceTextReplacements : plan.TemplateTextReplacements);
-                                if (isSource)
-                                {
-                                    sourceTransfer.Remap(clone);
-                                    FormatBlock(clone, block.Role, plan, tableSample);
-                                    NormalizeDrawingIdsAndSizes(clone, plan.ContentWidthTwips, availableHeight);
-                                    report.CopiedSourceBlocks.Add(i);
-                                }
-                                else if (block.Role is not null) FormatBlock(clone, block.Role, plan, tableSample);
-                                if (i == block.Start && block.PageBreakBefore && Paragraphs(clone).FirstOrDefault() is Paragraph firstParagraph)
-                                {
-                                    firstParagraph.ParagraphProperties ??= new ParagraphProperties();
-                                    firstParagraph.ParagraphProperties.PageBreakBefore = new PageBreakBefore();
-                                }
-                                body.Append(clone);
-                            }
+                            ApplyRangeBlock(body, block, plan, sourceBlocks, templateBlocks, usedSourceBlocks, sourceTransfer, tableSample, effectiveWidth, availableHeight, report);
                             break;
                         case "paragraph":
                             body.Append(CreateParagraph(block.Text ?? "", block.Role ?? "body", plan));
                             break;
                         case "table":
-                            body.Append(CreateTable(block, plan));
+                            body.Append(CreateTable(block, plan, effectiveWidth));
                             break;
                         case "image":
                             body.Append(CreateImage(main, block, plan));
@@ -133,79 +115,225 @@ public static class OpenXmlTemplateApplicator
                         case "toc":
                             var marker = new Paragraph();
                             body.Append(marker);
-                            tocMarkers.Add(marker);
+                            tocMarkers.Add((marker, effectiveWidth));
                             break;
                         case "section":
-                            if (block.SectionTemplateIndex < 0 || block.SectionTemplateIndex >= sectionSamples.Count)
-                                throw new ArgumentException("Section sample index is outside the template.");
-                            var section = (SectionProperties)sectionSamples[block.SectionTemplateIndex].CloneNode(true);
-                            if (block.SectionBreakType is not null)
-                            {
-                                section.RemoveAllChildren<SectionType>();
-                                var sectionType = new SectionType();
-                                sectionType.SetAttribute(new OpenXmlAttribute("w", "val", W.NamespaceName, block.SectionBreakType));
-                                section.AddChild(sectionType, true);
-                            }
-                            if (block.ColumnCount.HasValue)
-                            {
-                                section.RemoveAllChildren<Columns>();
-                                section.AddChild(new Columns { ColumnCount = (short)block.ColumnCount.Value, Space = "720" }, true);
-                            }
-                            if (block.PageNumberFormat is not null)
-                            {
-                                section.RemoveAllChildren<PageNumberType>();
-                                var numbering = new PageNumberType();
-                                numbering.SetAttribute(new OpenXmlAttribute("w", "fmt", W.NamespaceName, block.PageNumberFormat));
-                                if (block.PageNumberStart.HasValue) numbering.Start = block.PageNumberStart.Value;
-                                section.AddChild(numbering, true);
-                            }
-                            if (block.ContinuePageNumbering && section.GetFirstChild<PageNumberType>() is PageNumberType pageNumbers) pageNumbers.Start = null;
-                            if (block.NoPageNumber) section.RemoveAllChildren<FooterReference>();
-                            else if (block.PageNumberFormat is not null) StaticPageFooter.Promote(main, section);
-                            if (!block.NoPageNumber && plan.NormalizePageFooters) NormalizeFooter(main, section, block.PageNumberFormat == "upperRoman");
-                            if (block.FinalSection) body.Append(section);
-                            else
-                            {
-                                var last = body.LastChild as Paragraph;
-                                if (last is null) { last = new Paragraph(); body.Append(last); }
-                                last.ParagraphProperties ??= new ParagraphProperties();
-                                if (last.ParagraphProperties.SectionProperties is not null)
-                                    throw new ArgumentException("Two consecutive section boundaries require a content block between them.");
-                                last.ParagraphProperties.SectionProperties = section;
-                            }
+                            ApplySectionBlock(main, body, block, plan, sectionSamples);
                             break;
-                        default: throw new ArgumentException($"Unknown plan block type: {block.Type}");
+                        default:
+                            throw new ArgumentException($"Unknown plan block type: {block.Type}");
                     }
                 }
+
                 if (body.LastChild is not SectionProperties)
                     throw new ArgumentException("Plan must end with a final section block.");
+
                 BuildToc(body, tocMarkers, plan, report);
                 NormalizeDrawingIdsAndSizes(body, 0);
-                if (main.WordprocessingCommentsPart is not null) main.DeletePart(main.WordprocessingCommentsPart);
-                var settings = main.DocumentSettingsPart ?? main.AddNewPart<DocumentSettingsPart>();
-                settings.Settings ??= new Settings();
-                settings.Settings.RemoveAllChildren<UpdateFieldsOnOpen>();
-                settings.Settings.AddChild(new UpdateFieldsOnOpen { Val = true }, true);
-                settings.Settings.RemoveAllChildren<TrackRevisions>();
-                settings.Settings.Save();
-                main.Document.Save();
+                FinalizePackageSettings(main);
+                OpenXmlCompatibilityRepair.NormalizeAll(output);
+
                 report.Tables = body.Descendants<Table>().Count();
                 report.Drawings = body.Descendants<Drawing>().Count();
                 report.Sections = body.Descendants<SectionProperties>().Count();
                 report.Notes.Add("Native source blocks are retained; explicit plan replacements are editorial changes.");
                 report.Notes.Add("Assembly status is separate from structural validation, rendered pagination and scholarly review.");
             }
+
             // Reopen before promotion, so an unreadable package never replaces an existing output.
-            OpenXmlCompatibilityRepair.NormalizeStyleOrder(temp);
-            OpenXmlCompatibilityRepair.NormalizeVmlShapeIds(temp);
-            OpenXmlCompatibilityRepair.NormalizeBookmarkIds(temp);
             using (var verification = WordprocessingDocument.Open(temp, false))
                 _ = verification.MainDocumentPart?.Document?.Body ?? throw new InvalidDataException("Generated document is unreadable.");
+
             File.Move(temp, outputFull, overwrite: true);
             report.AssemblyPassed = true;
             return report;
         }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+
+    private static void ValidatePlan(string sourceFull, string templateFull, string outputFull, TemplateApplicationPlan plan)
+    {
+        if (new[] { sourceFull, templateFull }.Contains(outputFull, StringComparer.OrdinalIgnoreCase))
+            throw new ArgumentException("Template application must not overwrite either input.");
+        if (plan.SchemaVersion != "1.0" || plan.Blocks is null || plan.Blocks.Count == 0 || plan.Roles is null)
+            throw new ArgumentException("A version 1.0 plan with blocks and roles is required.");
+        if (plan.ContentWidthTwips <= 0 || plan.ContentWidthTwips > 20000)
+            throw new ArgumentException("Content width must be between 1 and 20000 twips.");
+        if (plan.Blocks.Any(x => x is null) || plan.Blocks.Count(x => x.FinalSection) != 1
+            || plan.Blocks[^1].Type != "section" || !plan.Blocks[^1].FinalSection)
+            throw new ArgumentException("The plan must contain exactly one final section, as its last block.");
+    }
+
+    private static (int ContentWidthTwips, int AvailableHeightTwips) ComputeSectionDimensions(
+        TemplateApplicationPlan plan,
+        int blockIndex,
+        List<SectionProperties> sectionSamples,
+        int requestedWidth)
+    {
+        var nextSection = plan.Blocks.Skip(blockIndex).FirstOrDefault(b => b.Type == "section");
+        if (nextSection is null)
+        {
+            return (requestedWidth, int.MaxValue);
+        }
+
+        var layout = sectionSamples[nextSection.SectionTemplateIndex];
+        var margins = layout.GetFirstChild<PageMargin>();
+        var available = (int)(layout.GetFirstChild<PageSize>()?.Width?.Value ?? 11906)
+            - (int)(margins?.Left?.Value ?? 0)
+            - (int)(margins?.Right?.Value ?? 0)
+            - (int)(margins?.Gutter?.Value ?? 0);
+        var columns = nextSection.ColumnCount ?? layout.GetFirstChild<Columns>()?.ColumnCount?.Value ?? 1;
+        var availableHeight = (int)(layout.GetFirstChild<PageSize>()?.Height?.Value ?? 16838)
+            - (margins?.Top?.Value ?? 0)
+            - (margins?.Bottom?.Value ?? 0)
+            - 720;
+        var gap = int.TryParse(layout.GetFirstChild<Columns>()?.Space?.Value, out var spacing) ? spacing : 720;
+        var effectiveWidth = Math.Min(requestedWidth, Math.Max(1, (available - (columns - 1) * gap) / Math.Max(columns, 1)));
+        return (effectiveWidth, availableHeight);
+    }
+
+    private static void ApplyRangeBlock(
+        Body body,
+        TemplateApplicationBlock block,
+        TemplateApplicationPlan plan,
+        OpenXmlElement[] sourceBlocks,
+        OpenXmlElement[] templateBlocks,
+        HashSet<int> usedSourceBlocks,
+        OpenXmlSourceTransfer sourceTransfer,
+        TableProperties? tableSample,
+        int effectiveWidth,
+        int availableHeight,
+        TemplateApplicationReport report)
+    {
+        var isSource = block.Type == "sourceRange";
+        var candidates = isSource ? sourceBlocks : templateBlocks;
+        if (block.Start < 0 || block.End <= block.Start || block.End > candidates.Length)
+            throw new ArgumentException($"Invalid {block.Type} [{block.Start}, {block.End}).");
+
+        for (var i = block.Start; i < block.End; i++)
+        {
+            if (candidates[i] is SectionProperties) continue;
+            if (isSource && !usedSourceBlocks.Add(i))
+                throw new ArgumentException($"Source block {i} was included more than once.");
+
+            var clone = candidates[i].CloneNode(true);
+            RemoveReviewMarkup(clone);
+            if (!isSource) TemplateSampleText.RemoveInstructionShapes(clone);
+            foreach (var paragraph in Paragraphs(clone))
+                paragraph.ParagraphProperties?.RemoveAllChildren<SectionProperties>();
+
+            if (block.ParagraphTexts.TryGetValue(i, out var replacement))
+            {
+                if (clone is not Paragraph p) throw new ArgumentException("Paragraph text overrides require a paragraph block.");
+                ReplaceParagraphText(p, replacement);
+            }
+
+            if (clone is Table coverTable)
+            {
+                foreach (var (address, value) in block.CellTexts)
+                {
+                    var coordinates = address.Split(',').Select(int.Parse).ToArray();
+                    if (coordinates.Length != 2) throw new ArgumentException("Cell address must be row,column.");
+                    var cell = coverTable.Elements<TableRow>().ElementAt(coordinates[0]).Elements<TableCell>().ElementAt(coordinates[1]);
+                    var paragraph = cell.Elements<Paragraph>().FirstOrDefault() ?? cell.AppendChild(new Paragraph());
+                    ReplaceParagraphText(paragraph, value);
+                }
+            }
+
+            ReplaceText(clone, isSource ? plan.SourceTextReplacements : plan.TemplateTextReplacements);
+            if (isSource)
+            {
+                sourceTransfer.Remap(clone);
+                FormatBlock(clone, block.Role, plan, effectiveWidth, tableSample);
+                NormalizeDrawingIdsAndSizes(clone, effectiveWidth, availableHeight);
+                report.CopiedSourceBlocks.Add(i);
+            }
+            else if (block.Role is not null)
+            {
+                FormatBlock(clone, block.Role, plan, effectiveWidth, tableSample);
+            }
+
+            if (i == block.Start && block.PageBreakBefore && Paragraphs(clone).FirstOrDefault() is Paragraph firstParagraph)
+            {
+                firstParagraph.ParagraphProperties ??= new ParagraphProperties();
+                firstParagraph.ParagraphProperties.PageBreakBefore = new PageBreakBefore();
+            }
+
+            body.Append(clone);
+        }
+    }
+
+    private static void ApplySectionBlock(
+        MainDocumentPart main,
+        Body body,
+        TemplateApplicationBlock block,
+        TemplateApplicationPlan plan,
+        List<SectionProperties> sectionSamples)
+    {
+        if (block.SectionTemplateIndex < 0 || block.SectionTemplateIndex >= sectionSamples.Count)
+            throw new ArgumentException("Section sample index is outside the template.");
+
+        var section = (SectionProperties)sectionSamples[block.SectionTemplateIndex].CloneNode(true);
+        if (block.SectionBreakType is not null)
+        {
+            section.RemoveAllChildren<SectionType>();
+            var sectionType = new SectionType();
+            sectionType.SetAttribute(new OpenXmlAttribute("w", "val", W.NamespaceName, block.SectionBreakType));
+            section.AddChild(sectionType, true);
+        }
+
+        if (block.ColumnCount.HasValue)
+        {
+            section.RemoveAllChildren<Columns>();
+            section.AddChild(new Columns { ColumnCount = (short)block.ColumnCount.Value, Space = "720" }, true);
+        }
+
+        if (block.PageNumberFormat is not null)
+        {
+            section.RemoveAllChildren<PageNumberType>();
+            var numbering = new PageNumberType();
+            numbering.SetAttribute(new OpenXmlAttribute("w", "fmt", W.NamespaceName, block.PageNumberFormat));
+            if (block.PageNumberStart.HasValue) numbering.Start = block.PageNumberStart.Value;
+            section.AddChild(numbering, true);
+        }
+
+        if (block.ContinuePageNumbering && section.GetFirstChild<PageNumberType>() is PageNumberType pageNumbers)
+            pageNumbers.Start = null;
+
+        if (block.NoPageNumber) section.RemoveAllChildren<FooterReference>();
+        else if (block.PageNumberFormat is not null) StaticPageFooter.Promote(main, section);
+
+        if (!block.NoPageNumber && plan.NormalizePageFooters)
+            NormalizeFooter(main, section, block.PageNumberFormat == "upperRoman");
+
+        if (block.FinalSection)
+        {
+            body.Append(section);
+        }
+        else
+        {
+            var last = body.LastChild as Paragraph;
+            if (last is null) { last = new Paragraph(); body.Append(last); }
+            last.ParagraphProperties ??= new ParagraphProperties();
+            if (last.ParagraphProperties.SectionProperties is not null)
+                throw new ArgumentException("Two consecutive section boundaries require a content block between them.");
+            last.ParagraphProperties.SectionProperties = section;
+        }
+    }
+
+    private static void FinalizePackageSettings(MainDocumentPart main)
+    {
+        if (main.WordprocessingCommentsPart is not null) main.DeletePart(main.WordprocessingCommentsPart);
+        var settings = main.DocumentSettingsPart ?? main.AddNewPart<DocumentSettingsPart>();
+        settings.Settings ??= new Settings();
+        settings.Settings.RemoveAllChildren<UpdateFieldsOnOpen>();
+        settings.Settings.AddChild(new UpdateFieldsOnOpen { Val = true }, true);
+        settings.Settings.RemoveAllChildren<TrackRevisions>();
+        settings.Settings.Save();
+        main.Document!.Save();
     }
 
     private static IEnumerable<Paragraph> Paragraphs(OpenXmlElement block) =>
@@ -336,20 +464,20 @@ public static class OpenXmlTemplateApplicator
     private static string GuessRole(Paragraph p)
     {
         var text = p.InnerText.Trim();
-        if (Regex.IsMatch(text, @"^第\s*[一二三四五六七八九十0-9]+\s*章")) return "heading1";
-        if (Regex.IsMatch(text, @"^\d+\.\d+\.\d+\s")) return "heading3";
-        if (Regex.IsMatch(text, @"^\d+\.\d+\s")) return "heading2";
-        if (Regex.IsMatch(text, @"^表\s*\d+[.－-]\d+")) return "tableCaption";
-        if (Regex.IsMatch(text, @"^图\s*\d+[.－-]\d+")) return "figureCaption";
+        if (ChapterHeadingPattern().IsMatch(text)) return "heading1";
+        if (Heading3Pattern().IsMatch(text)) return "heading3";
+        if (Heading2Pattern().IsMatch(text)) return "heading2";
+        if (TableCaptionPattern().IsMatch(text)) return "tableCaption";
+        if (FigureCaptionPattern().IsMatch(text)) return "figureCaption";
         if (p.Descendants<Drawing>().Any()) return "image";
         return "body";
     }
 
-    private static void FormatBlock(OpenXmlElement block, string? role, TemplateApplicationPlan plan, TableProperties? tableSample = null)
+    private static void FormatBlock(OpenXmlElement block, string? role, TemplateApplicationPlan plan, int contentWidthTwips, TableProperties? tableSample = null)
     {
         if (block is Table table)
         {
-            FormatTable(table, plan, tableSample);
+            FormatTable(table, plan, contentWidthTwips, tableSample);
             return;
         }
         foreach (var paragraph in Paragraphs(block)) ApplyRole(paragraph, role ?? GuessRole(paragraph), plan);
@@ -386,12 +514,12 @@ public static class OpenXmlTemplateApplicator
     private static Paragraph CreateParagraph(string text, string role, TemplateApplicationPlan plan)
     {
         var p = new Paragraph();
-        foreach (var segment in Regex.Split(text, @"(\[\d+\]|\n)"))
+        foreach (var segment in CitationSplitPattern().Split(text))
         {
             if (segment.Length == 0) continue;
             if (segment == "\n") { p.Append(new Run(new Break())); continue; }
             var run = new Run(new Text(segment) { Space = SpaceProcessingModeValues.Preserve });
-            if (role != "reference" && Regex.IsMatch(segment, @"^\[\d+\]$"))
+            if (role != "reference" && CitationSegmentPattern().IsMatch(segment))
                 run.RunProperties = new RunProperties(new VerticalTextAlignment { Val = VerticalPositionValues.Superscript });
             p.Append(run);
         }
@@ -410,12 +538,12 @@ public static class OpenXmlTemplateApplicator
         return p;
     }
 
-    private static Table CreateTable(TemplateApplicationBlock block, TemplateApplicationPlan plan)
+    private static Table CreateTable(TemplateApplicationBlock block, TemplateApplicationPlan plan, int contentWidthTwips)
     {
         if (block.Rows.Count == 0 || block.Rows.Any(x => x.Count != block.Rows[0].Count) || block.Rows[0].Count == 0)
             throw new ArgumentException("Table rows must have a consistent nonzero column count.");
-        var widths = block.ColumnWidths.Count == block.Rows[0].Count ? block.ColumnWidths : Enumerable.Repeat(plan.ContentWidthTwips / block.Rows[0].Count, block.Rows[0].Count).ToList();
-        var t = new Table(new TableProperties(new TableWidth { Type = TableWidthUnitValues.Dxa, Width = plan.ContentWidthTwips.ToString(CultureInfo.InvariantCulture) }),
+        var widths = block.ColumnWidths.Count == block.Rows[0].Count ? block.ColumnWidths : Enumerable.Repeat(contentWidthTwips / block.Rows[0].Count, block.Rows[0].Count).ToList();
+        var t = new Table(new TableProperties(new TableWidth { Type = TableWidthUnitValues.Dxa, Width = contentWidthTwips.ToString(CultureInfo.InvariantCulture) }),
             new TableGrid(widths.Select(x => new GridColumn { Width = x.ToString(CultureInfo.InvariantCulture) })));
         foreach (var row in block.Rows)
         {
@@ -423,15 +551,15 @@ public static class OpenXmlTemplateApplicator
             for (var i = 0; i < row.Count; i++) r.Append(new TableCell(new TableCellProperties(new TableCellWidth { Type = TableWidthUnitValues.Dxa, Width = widths[i].ToString(CultureInfo.InvariantCulture) }), CreateParagraph(row[i], "table", plan)));
             t.Append(r);
         }
-        FormatTable(t, plan);
+        FormatTable(t, plan, contentWidthTwips);
         return t;
     }
 
-    private static void FormatTable(Table table, TemplateApplicationPlan plan, TableProperties? sample = null)
+    private static void FormatTable(Table table, TemplateApplicationPlan plan, int contentWidthTwips, TableProperties? sample = null)
     {
         if (sample is not null) table.TableProperties = (TableProperties)sample.CloneNode(true);
         table.TableProperties ??= new TableProperties();
-        table.TableProperties.TableWidth = new TableWidth { Type = TableWidthUnitValues.Dxa, Width = plan.ContentWidthTwips.ToString(CultureInfo.InvariantCulture) };
+        table.TableProperties.TableWidth = new TableWidth { Type = TableWidthUnitValues.Dxa, Width = contentWidthTwips.ToString(CultureInfo.InvariantCulture) };
         table.TableProperties.TableJustification = new TableJustification { Val = TableRowAlignmentValues.Center };
         table.TableProperties.TableLayout = new TableLayout { Type = TableLayoutValues.Fixed };
         var grid = table.GetFirstChild<TableGrid>();
@@ -440,7 +568,7 @@ public static class OpenXmlTemplateApplicator
             var columns = grid.Elements<GridColumn>().ToList();
             var sum = columns.Sum(c => int.TryParse(c.Width?.Value, out var width) ? width : 1);
             foreach (var col in columns)
-                col.Width = Math.Max(1, (int)Math.Round((int.TryParse(col.Width?.Value, out var width) ? width : 1) * (double)plan.ContentWidthTwips / Math.Max(sum, 1))).ToString(CultureInfo.InvariantCulture);
+                col.Width = Math.Max(1, (int)Math.Round((int.TryParse(col.Width?.Value, out var width) ? width : 1) * (double)contentWidthTwips / Math.Max(sum, 1))).ToString(CultureInfo.InvariantCulture);
         }
         foreach (var row in table.Elements<TableRow>())
         {
@@ -479,7 +607,14 @@ public static class OpenXmlTemplateApplicator
     private static List<Run> FieldRuns(string code, string cached, TemplateRoleFormat? format = null)
     {
         Run Make(OpenXmlElement child) => format is null ? new Run(child) : new Run(new RunProperties(RunFormat(format).ToString(SaveOptions.DisableFormatting)), child);
-        return [Make(new FieldChar { FieldCharType = FieldCharValues.Begin }), Make(new FieldCode(code) { Space = SpaceProcessingModeValues.Preserve }), Make(new FieldChar { FieldCharType = FieldCharValues.Separate }), Make(new Text(cached) { Space = SpaceProcessingModeValues.Preserve }), Make(new FieldChar { FieldCharType = FieldCharValues.End })];
+        return
+        [
+            Make(new FieldChar { FieldCharType = FieldCharValues.Begin }),
+            Make(new FieldCode(code) { Space = SpaceProcessingModeValues.Preserve }),
+            Make(new FieldChar { FieldCharType = FieldCharValues.Separate }),
+            Make(new Text(cached) { Space = SpaceProcessingModeValues.Preserve }),
+            Make(new FieldChar { FieldCharType = FieldCharValues.End })
+        ];
     }
 
     private static Paragraph CreateImage(MainDocumentPart main, TemplateApplicationBlock block, TemplateApplicationPlan plan)
@@ -507,7 +642,7 @@ public static class OpenXmlTemplateApplicator
         return paragraph;
     }
 
-    private static void BuildToc(Body body, List<Paragraph> markers, TemplateApplicationPlan plan, TemplateApplicationReport report)
+    private static void BuildToc(Body body, List<(Paragraph Marker, int ContentWidthTwips)> markers, TemplateApplicationPlan plan, TemplateApplicationReport report)
     {
         var headings = body.Elements<Paragraph>().Where(p =>
         {
@@ -518,7 +653,8 @@ public static class OpenXmlTemplateApplicator
         var nextBookmarkId = body.Descendants<BookmarkStart>().Select(b => long.TryParse(b.Id?.Value, out var n) ? n : 0).DefaultIfEmpty(9999).Max() + 1;
         for (var i = 0; i < headings.Count; i++)
         {
-            var p = headings[i]; var id = (nextBookmarkId + i * 2).ToString(CultureInfo.InvariantCulture);
+            var p = headings[i];
+            var id = (nextBookmarkId + i * 2).ToString(CultureInfo.InvariantCulture);
             var headingStart = new BookmarkStart { Id = id, Name = "thesis_heading_" + i };
             p.InsertAfter(headingStart, p.ParagraphProperties!);
             var targetId = (nextBookmarkId + i * 2 + 1).ToString(CultureInfo.InvariantCulture);
@@ -527,7 +663,7 @@ public static class OpenXmlTemplateApplicator
             p.Append(new BookmarkEnd { Id = id });
             report.Headings.Add(p.InnerText);
         }
-        foreach (var marker in markers)
+        foreach (var (marker, tocWidthTwips) in markers)
         {
             var toc = new SdtContentBlock();
             for (var i = 0; i < headings.Count; i++)
@@ -537,7 +673,7 @@ public static class OpenXmlTemplateApplicator
                 var level = plan.Roles[headingRole].OutlineLevel!.Value;
                 var role = "toc" + (level + 1);
                 var p = CreateParagraph(heading.InnerText, role, plan);
-                p.ParagraphProperties!.Tabs = new Tabs(new TabStop { Val = TabStopValues.Right, Leader = TabStopLeaderCharValues.Dot, Position = plan.ContentWidthTwips });
+                p.ParagraphProperties!.Tabs = new Tabs(new TabStop { Val = TabStopValues.Right, Leader = TabStopLeaderCharValues.Dot, Position = tocWidthTwips });
                 p.Append(new Run(new TabChar()));
                 var value = plan.TocPages.GetValueOrDefault("thesis_heading_" + i, plan.TocPages.GetValueOrDefault(heading.InnerText, "0"));
                 var pageFormat = new TemplateRoleFormat { SizeHalfPoints = 24 };
@@ -564,7 +700,8 @@ public static class OpenXmlTemplateApplicator
 
     private static void NormalizeDrawingIdsAndSizes(OpenXmlElement body, int contentWidth, int contentHeight = int.MaxValue)
     {
-        uint id = 1; var maxWidth = contentWidth > 0 ? contentWidth * 635L : long.MaxValue;
+        uint id = 1;
+        var maxWidth = contentWidth > 0 ? contentWidth * 635L : long.MaxValue;
         foreach (var property in body.Descendants<DW.DocProperties>()) property.Id = id++;
         foreach (var drawing in body.Descendants<Drawing>())
         {
@@ -582,16 +719,16 @@ public static class OpenXmlTemplateApplicator
         {
             var style = shape.GetAttributes().FirstOrDefault(a => a.LocalName == "style");
             if (style.Value is null) continue;
-            var widthMatch = Regex.Match(style.Value, @"(?:^|;)\s*width:([\d.]+)pt", RegexOptions.IgnoreCase);
-            var heightMatch = Regex.Match(style.Value, @"(?:^|;)\s*height:([\d.]+)pt", RegexOptions.IgnoreCase);
+            var widthMatch = VmlWidthPattern().Match(style.Value);
+            var heightMatch = VmlHeightPattern().Match(style.Value);
             if (!widthMatch.Success || !heightMatch.Success) continue;
             var width = double.Parse(widthMatch.Groups[1].Value, CultureInfo.InvariantCulture);
             var height = double.Parse(heightMatch.Groups[1].Value, CultureInfo.InvariantCulture);
             var limit = contentWidth / 20.0;
             var scale = Math.Min(1, Math.Min(limit / width, contentHeight / 20.0 / height));
             if (scale >= 1) continue;
-            var value = Regex.Replace(style.Value, @"\bwidth:[\d.]+pt", "width:" + (width * scale).ToString("0.###", CultureInfo.InvariantCulture) + "pt", RegexOptions.IgnoreCase);
-            value = Regex.Replace(value, @"\bheight:[\d.]+pt", "height:" + (height * scale).ToString("0.###", CultureInfo.InvariantCulture) + "pt", RegexOptions.IgnoreCase);
+            var value = VmlWidthReplacePattern().Replace(style.Value, "width:" + (width * scale).ToString("0.###", CultureInfo.InvariantCulture) + "pt");
+            value = VmlHeightReplacePattern().Replace(value, "height:" + (height * scale).ToString("0.###", CultureInfo.InvariantCulture) + "pt");
             shape.SetAttribute(new OpenXmlAttribute(style.Prefix, style.LocalName, style.NamespaceUri, value));
         }
     }

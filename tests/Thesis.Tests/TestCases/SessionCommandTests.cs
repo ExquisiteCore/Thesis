@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class SessionCommandTests
 {
-    static void SnapshotCreatesNextCopyIncrementsCounterAndReturnsInfo()
+    [Fact(DisplayName = "Snapshot creates next copy, increments counter, and returns info")]
+    public void SnapshotCreatesNextCopyIncrementsCounterAndReturnsInfo()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);
@@ -20,7 +23,8 @@ internal static partial class Program
         AssertEqual(2, session.SnapshotCounter);
     }
 
-    static void RollbackRestoresWorkingDocumentBytes()
+    [Fact(DisplayName = "Rollback restores working document bytes")]
+    public void RollbackRestoresWorkingDocumentBytes()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);
@@ -38,7 +42,8 @@ internal static partial class Program
         AssertBytesEqual(context.OriginalBytes, File.ReadAllBytes(context.SourceDoc));
     }
 
-    static void RollbackMissingSnapshotReturnsJsonError()
+    [Fact(DisplayName = "Rollback missing snapshot returns JSON error")]
+    public void RollbackMissingSnapshotReturnsJsonError()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);
@@ -50,7 +55,8 @@ internal static partial class Program
         AssertEqual("snapshot_missing", result.Diagnostics[0].Code);
     }
 
-    static void ExportCopiesWorkingDocumentAndLeavesOriginalUnchanged()
+    [Fact(DisplayName = "Export copies working document and leaves original unchanged")]
+    public void ExportCopiesWorkingDocumentAndLeavesOriginalUnchanged()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);
@@ -66,7 +72,8 @@ internal static partial class Program
         AssertEqual("original body", File.ReadAllText(context.SourceDoc));
     }
 
-    static void ExportToOriginalPathIsRefused()
+    [Fact(DisplayName = "Export to original path is refused")]
+    public void ExportToOriginalPathIsRefused()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);
@@ -79,7 +86,8 @@ internal static partial class Program
         AssertEqual("original body", File.ReadAllText(context.SourceDoc));
     }
 
-    static void ExportToWorkingPathIsRefused()
+    [Fact(DisplayName = "Export to working path is refused")]
+    public void ExportToWorkingPathIsRefused()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);
@@ -91,7 +99,8 @@ internal static partial class Program
         AssertEqual("export_path_refused", result.Diagnostics[0].Code);
     }
 
-    static void ExportInsideWorkspaceIsRefused()
+    [Fact(DisplayName = "Export inside workspace is refused")]
+    public void ExportInsideWorkspaceIsRefused()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);
@@ -105,7 +114,8 @@ internal static partial class Program
         AssertEqual(sessionBefore, File.ReadAllText(context.Paths.SessionJson));
     }
 
-    static void InspectReturnsSessionInfoAndSnapshotList()
+    [Fact(DisplayName = "Inspect returns session info and snapshot list")]
+    public void InspectReturnsSessionInfoAndSnapshotList()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);
@@ -125,7 +135,8 @@ internal static partial class Program
         AssertEqual("0002-before-references", result.Snapshots[1].Id);
     }
 
-    static void MutatingCommandsRefuseExistingLockAndInspectStillWorks()
+    [Fact(DisplayName = "Mutating commands refuse existing lock and inspect still works")]
+    public void MutatingCommandsRefuseExistingLockAndInspectStillWorks()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);
@@ -150,7 +161,8 @@ internal static partial class Program
         AssertEqual(1, inspectResult.Snapshots.Count);
     }
 
-    static void CorruptSessionReturnsJsonError()
+    [Fact(DisplayName = "Corrupt session returns JSON error")]
+    public void CorruptSessionReturnsJsonError()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);
@@ -171,7 +183,8 @@ internal static partial class Program
         }
     }
 
-    static void TamperedSessionPathsReturnJsonError()
+    [Fact(DisplayName = "Tampered session paths return JSON error")]
+    public void TamperedSessionPathsReturnJsonError()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);
@@ -198,7 +211,8 @@ internal static partial class Program
         AssertEqual("outside", File.ReadAllText(outsideWorking));
     }
 
-    static void MissingWorkspaceFilesReturnJsonErrors()
+    [Fact(DisplayName = "Missing workspace files return JSON errors")]
+    public void MissingWorkspaceFilesReturnJsonErrors()
     {
         using var temp = new TempDirectory();
         var missingWorking = CreateInitializedWorkspace(Path.Combine(temp.Path, "missing-working"));
@@ -235,7 +249,8 @@ internal static partial class Program
         }
     }
 
-    static void SnapshotAndRollbackRejectTraversalIdentifiers()
+    [Fact(DisplayName = "Snapshot and rollback reject traversal identifiers")]
+    public void SnapshotAndRollbackRejectTraversalIdentifiers()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);
@@ -266,7 +281,8 @@ internal static partial class Program
         AssertBytesEqual(context.OriginalBytes, File.ReadAllBytes(context.SourceDoc));
     }
 
-    static void SnapshotRefusesToOverwriteExistingTarget()
+    [Fact(DisplayName = "Snapshot refuses to overwrite existing target")]
+    public void SnapshotRefusesToOverwriteExistingTarget()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);
@@ -284,7 +300,8 @@ internal static partial class Program
         AssertEqual(1, session.SnapshotCounter);
     }
 
-    static void SnapshotRemovesOrphanWhenSessionSaveFails()
+    [Fact(DisplayName = "Snapshot removes orphan when session save fails")]
+    public void SnapshotRemovesOrphanWhenSessionSaveFails()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);
@@ -305,7 +322,8 @@ internal static partial class Program
         }
     }
 
-    static void RollbackAmbiguousSuffixReturnsJsonError()
+    [Fact(DisplayName = "Rollback ambiguous suffix returns JSON error")]
+    public void RollbackAmbiguousSuffixReturnsJsonError()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);
@@ -320,7 +338,8 @@ internal static partial class Program
         AssertBytesEqual(context.OriginalBytes, File.ReadAllBytes(context.SourceDoc));
     }
 
-    static void ExportToMissingParentDirectoryReturnsJsonError()
+    [Fact(DisplayName = "Export to missing parent directory returns JSON error")]
+    public void ExportToMissingParentDirectoryReturnsJsonError()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);
@@ -334,7 +353,8 @@ internal static partial class Program
         AssertEqual(false, File.Exists(outputPath));
     }
 
-    static void InspectIsReadOnlyWhenLockExists()
+    [Fact(DisplayName = "Inspect is read-only when lock exists")]
+    public void InspectIsReadOnlyWhenLockExists()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);

@@ -1,8 +1,8 @@
 using Thesis.Schema;
 
-namespace Thesis.Cli;
+namespace Thesis.Profile;
 
-internal static class ProfileExplanationBuilder
+public static class ProfileExplanationBuilder
 {
     public static ProfileExplanation Build(TemplateProfile profile, string profilePath)
     {

@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliRehearsalCompareTests
 {
-    static void CliRehearsalCompareReportsCandidateGaps()
+    [Fact(DisplayName = "CLI rehearsal compare reports candidate gaps")]
+    public void CliRehearsalCompareReportsCandidateGaps()
     {
         using var temp = new TempDirectory();
         var candidate = Path.Combine(temp.Path, "candidate.docx");
@@ -65,7 +68,8 @@ internal static partial class Program
         AssertEqual("A", tableGap.ReferenceTextPreview);
     }
 
-    static void CliRehearsalCompareWritesReportJson()
+    [Fact(DisplayName = "CLI rehearsal compare writes report JSON")]
+    public void CliRehearsalCompareWritesReportJson()
     {
         using var temp = new TempDirectory();
         var candidate = Path.Combine(temp.Path, "candidate.docx");
@@ -99,7 +103,8 @@ internal static partial class Program
         AssertEqual(Path.GetFullPath(reference), report.ReferenceDocument);
     }
 
-    static void CliRehearsalCompareRefusesOverwritingInputs()
+    [Fact(DisplayName = "CLI rehearsal compare refuses overwriting inputs")]
+    public void CliRehearsalCompareRefusesOverwritingInputs()
     {
         using var temp = new TempDirectory();
         var candidate = Path.Combine(temp.Path, "candidate.docx");
@@ -131,7 +136,8 @@ internal static partial class Program
         }
     }
 
-    static void CliRehearsalCompareNormalizesTocPageNumbersAndRepeatedHeadingPrefixes()
+    [Fact(DisplayName = "CLI rehearsal compare normalizes TOC page numbers and repeated heading prefixes")]
+    public void CliRehearsalCompareNormalizesTocPageNumbersAndRepeatedHeadingPrefixes()
     {
         using var temp = new TempDirectory();
         var candidate = Path.Combine(temp.Path, "candidate.docx");
@@ -172,7 +178,8 @@ internal static partial class Program
         AssertEqual(false, result.RehearsalComparison.Diagnostics.Any(diagnostic => diagnostic.Code == "missing_reference_heading"));
     }
 
-    static void CliRehearsalCompareDoesNotTreatChapterSentencesAsHeadings()
+    [Fact(DisplayName = "CLI rehearsal compare does not treat chapter sentences as headings")]
+    public void CliRehearsalCompareDoesNotTreatChapterSentencesAsHeadings()
     {
         using var temp = new TempDirectory();
         var candidate = Path.Combine(temp.Path, "candidate.docx");
@@ -213,7 +220,8 @@ internal static partial class Program
         AssertEqual(2, result.RehearsalComparison.ContentCoverage.MatchedHeadingCount);
     }
 
-    static void CliRehearsalCompareIgnoresFieldCodesAndTocLinesWhenFindingContentGaps()
+    [Fact(DisplayName = "CLI rehearsal compare ignores field codes and TOC lines when finding content gaps")]
+    public void CliRehearsalCompareIgnoresFieldCodesAndTocLinesWhenFindingContentGaps()
     {
         using var temp = new TempDirectory();
         var candidate = Path.Combine(temp.Path, "candidate.docx");
@@ -256,7 +264,8 @@ internal static partial class Program
         AssertEqual(false, result.RehearsalComparison.ContentCoverage.Gaps.Any(gap => gap.GapType == "paragraph"));
     }
 
-    static void CliRehearsalCompareScopesContentGapsToThesisBody()
+    [Fact(DisplayName = "CLI rehearsal compare scopes content gaps to thesis body")]
+    public void CliRehearsalCompareScopesContentGapsToThesisBody()
     {
         using var temp = new TempDirectory();
         var candidate = Path.Combine(temp.Path, "candidate.docx");
@@ -306,7 +315,8 @@ internal static partial class Program
         AssertEqual(0, result.RehearsalComparison.ContentCoverage.Gaps.Count);
     }
 
-    static void CliRehearsalCompareDoesNotBlockOnFrontMatterCountGaps()
+    [Fact(DisplayName = "CLI rehearsal compare does not block on front matter count gaps")]
+    public void CliRehearsalCompareDoesNotBlockOnFrontMatterCountGaps()
     {
         using var temp = new TempDirectory();
         var candidate = Path.Combine(temp.Path, "candidate.docx");
@@ -361,7 +371,8 @@ internal static partial class Program
             && diagnostic.Severity == "info"));
     }
 
-    static void CliRehearsalCompareKeepsEnglishBodyParagraphsEndingWithDigits()
+    [Fact(DisplayName = "CLI rehearsal compare keeps English body paragraphs ending with digits")]
+    public void CliRehearsalCompareKeepsEnglishBodyParagraphsEndingWithDigits()
     {
         using var temp = new TempDirectory();
         var candidate = Path.Combine(temp.Path, "candidate.docx");

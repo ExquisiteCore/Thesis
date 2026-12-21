@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliProfileValidationTests
 {
-    static void CliRunReturnsProfileInvalidForMalformedWorkspaceProfile()
+    [Fact(DisplayName = "CLI run returns profile_invalid for malformed workspace profile")]
+    public void CliRunReturnsProfileInvalidForMalformedWorkspaceProfile()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -30,7 +33,8 @@ internal static partial class Program
         AssertEqual("profile_invalid", result.Diagnostics[0].Code);
     }
 
-    static void CliRunReturnsProfileInvalidForStructurallyInvalidWorkspaceProfile()
+    [Fact(DisplayName = "CLI run returns profile_invalid for structurally invalid workspace profile")]
+    public void CliRunReturnsProfileInvalidForStructurallyInvalidWorkspaceProfile()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -68,7 +72,8 @@ internal static partial class Program
         AssertEqual("profile_invalid", result.Diagnostics[0].Code);
     }
 
-    static void CliRunReturnsProfileInvalidForNullRoleEvidence()
+    [Fact(DisplayName = "CLI run returns profile_invalid for null role evidence")]
+    public void CliRunReturnsProfileInvalidForNullRoleEvidence()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -112,7 +117,8 @@ internal static partial class Program
         AssertEqual("profile_invalid", result.Diagnostics[0].Code);
     }
 
-    static void CliRunReturnsProfileInvalidForNullProfileRuleContainers()
+    [Fact(DisplayName = "CLI run returns profile_invalid for null profile rule containers")]
+    public void CliRunReturnsProfileInvalidForNullProfileRuleContainers()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -172,7 +178,8 @@ internal static partial class Program
         AssertEqual("profile_invalid", result.Diagnostics[0].Code);
     }
 
-    static void CliRunReturnsProfileInvalidForMalformedRoleFormatRange()
+    [Fact(DisplayName = "CLI run returns profile_invalid for malformed role format range")]
+    public void CliRunReturnsProfileInvalidForMalformedRoleFormatRange()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -221,7 +228,8 @@ internal static partial class Program
         AssertEqual("profile_invalid", result.Diagnostics[0].Code);
     }
 
-    static void CliRunReturnsProfileInvalidForMalformedFormatClusters()
+    [Fact(DisplayName = "CLI run returns profile_invalid for malformed format clusters")]
+    public void CliRunReturnsProfileInvalidForMalformedFormatClusters()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);

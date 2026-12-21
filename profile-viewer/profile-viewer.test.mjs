@@ -13,6 +13,7 @@ const {
   formatTwips,
   getRoleRows,
   getTableRows,
+  getValueByPath,
   searchJson,
 } = sandbox.ProfileViewer;
 
@@ -70,6 +71,9 @@ assert.equal(tables[0].columns, "2");
 
 const results = searchJson(profile, "references");
 assert.equal(results.some((result) => result.path === "styleRoles[0].role"), true);
+assert.equal(getValueByPath(profile, "styleRoles[0].role"), "references");
+assert.equal(getValueByPath(profile, "pageSetup.margins.leftTwips"), 1701);
+assert.equal(getValueByPath(profile, "missing.path"), undefined);
 
 const finalSummary = buildProfileSummary(profile, "final-rules.json");
 assert.equal(finalSummary.kind, "finalRules");

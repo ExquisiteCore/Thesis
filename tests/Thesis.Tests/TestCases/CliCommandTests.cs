@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliCommandTests
 {
-    static void CliRunExecuteRefusesLockedWorkspace()
+    [Fact(DisplayName = "CLI run execute refuses locked workspace")]
+    public void CliRunExecuteRefusesLockedWorkspace()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -33,7 +36,8 @@ internal static partial class Program
         AssertBytesEqual(before, File.ReadAllBytes(context.Paths.WorkingDocument));
     }
 
-    static void CliUnknownCommandReturnsJsonError()
+    [Fact(DisplayName = "CLI unknown command returns JSON error")]
+    public void CliUnknownCommandReturnsJsonError()
     {
         var output = new StringWriter();
         var exitCode = ThesisCli.Run(["bogus"], output, TextWriter.Null);
@@ -44,7 +48,8 @@ internal static partial class Program
         AssertEqual("unknown_command", result.Diagnostics[0].Code);
     }
 
-    static void CliHelpCommandsReturnUsageJson()
+    [Fact(DisplayName = "CLI help commands return usage JSON")]
+    public void CliHelpCommandsReturnUsageJson()
     {
         var top = RunCli(["--help"]);
         AssertEqual(0, top.ExitCode);
@@ -61,7 +66,8 @@ internal static partial class Program
         AssertContains(operations.Result.Diagnostics[0].Message, "operations sample --op");
     }
 
-    static void CliRunReportsInvalidRequestJson()
+    [Fact(DisplayName = "CLI run reports invalid request JSON")]
+    public void CliRunReportsInvalidRequestJson()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -76,7 +82,8 @@ internal static partial class Program
         AssertEqual(Path.GetFullPath(requestPath), result.Diagnostics[0].Path);
     }
 
-    static void CliOperationsListReturnsOperationMetadata()
+    [Fact(DisplayName = "CLI operations list returns operation metadata")]
+    public void CliOperationsListReturnsOperationMetadata()
     {
         var output = new StringWriter();
         var exitCode = ThesisCli.Run(["operations", "list"], output, TextWriter.Null);
@@ -102,7 +109,8 @@ internal static partial class Program
             && !operation.OptionalFormat.Contains("shadingFill")));
     }
 
-    static void CliOperationsSampleReturnsExecutableRequestJson()
+    [Fact(DisplayName = "CLI operations sample returns executable request JSON")]
+    public void CliOperationsSampleReturnsExecutableRequestJson()
     {
         var output = new StringWriter();
         var exitCode = ThesisCli.Run(["operations", "sample", "--op", "insertParagraph"], output, TextWriter.Null);
@@ -116,7 +124,8 @@ internal static partial class Program
         AssertEqual("新增段落", result.OperationSample.Operations[0].Text);
     }
 
-    static void CliOperationsSamplesMatchCatalogShapes()
+    [Fact(DisplayName = "CLI operations samples match catalog shapes")]
+    public void CliOperationsSamplesMatchCatalogShapes()
     {
         var setTableBorders = RunCli(["operations", "sample", "--op", "setTableBorders"]).Result.OperationSample!;
         AssertEqual(true, setTableBorders.Operations[0].Format?["borders"] is not null);
@@ -127,7 +136,8 @@ internal static partial class Program
         AssertEqual(true, setTableCellFormat.Operations[0].Format?["shadingFill"] is null);
     }
 
-    static void CliOperationsSampleRejectsUnknownOperation()
+    [Fact(DisplayName = "CLI operations sample rejects unknown operation")]
+    public void CliOperationsSampleRejectsUnknownOperation()
     {
         var output = new StringWriter();
         var exitCode = ThesisCli.Run(["operations", "sample", "--op", "missingOp"], output, TextWriter.Null);

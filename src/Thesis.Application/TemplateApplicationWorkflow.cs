@@ -1,4 +1,3 @@
-using Thesis.Host;
 using Thesis.OpenXml;
 using Thesis.Schema;
 
@@ -9,7 +8,7 @@ public static class TemplateApplicationWorkflow
     public static TemplateApplicationReport Execute(string source, string template, TemplateApplicationPlan plan, string stagedDocument,
         LayoutRenderConfig? config, string workingDirectory, string? stagedPdf, CancellationToken cancellationToken = default)
     {
-        var current = ThesisJson.Deserialize<TemplateApplicationPlan>(ThesisJson.Serialize(plan));
+        var current = ThesisJson.Clone(plan);
         var engine = config is null ? null : DocumentLayoutEngines.Create(config);
         TemplateApplicationReport report = null!;
         int? previousPageCount = null;
@@ -35,21 +34,17 @@ public static class TemplateApplicationWorkflow
             Directory.CreateDirectory(passDirectory);
             var pdf = Path.Combine(passDirectory, "document.pdf");
             report.LayoutEngine = engine!.Name;
-            report.HostApplication = engine.Render(stagedDocument, pdf, passDirectory, config);
+            report.HostApplication = engine.Render(stagedDocument, pdf, passDirectory, config, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             // A renderer that saves the DOCX must pass exactly the same integrity/structure gates.
             TemplateStructureAudit.Check(stagedDocument, report);
             if (!report.StructurePassed) throw new InvalidDataException("Post-render structure audit failed: " + string.Join("; ", report.StructuralErrors));
             if (!File.Exists(pdf)) throw new IOException("Layout engine produced no PDF.");
-            var manifest = Path.Combine(passDirectory, "manifest.json");
-            File.WriteAllText(manifest, ThesisJson.Serialize(LayoutManifestBuilder.Build(stagedDocument, report.Headings, report.HostApplication)));
-            var factsPath = Path.Combine(passDirectory, "layout.json");
-            if (string.IsNullOrWhiteSpace(config.PythonPath))
-                File.WriteAllText(factsPath, ThesisJson.Serialize(PdfLayoutAudit.Analyze(pdf, ThesisJson.Deserialize<PdfLayoutAudit.Manifest>(File.ReadAllText(manifest)), cancellationToken)));
-            else
-                ExternalProcessRunner.Run(config.PythonPath, [Path.Combine(AppContext.BaseDirectory, "scripts", "audit_layout.py"), pdf, manifest, factsPath], passDirectory, config.TimeoutSeconds);
+            var manifestData = LayoutManifestBuilder.Build(stagedDocument, report.Headings, report.HostApplication);
+            File.WriteAllText(Path.Combine(passDirectory, "manifest.json"), ThesisJson.Serialize(manifestData));
+            var facts = PdfLayoutAudit.Analyze(pdf, manifestData, cancellationToken);
+            File.WriteAllText(Path.Combine(passDirectory, "layout.json"), ThesisJson.Serialize(facts));
             cancellationToken.ThrowIfCancellationRequested();
-            var facts = ThesisJson.Deserialize<LayoutFacts>(File.ReadAllText(factsPath));
             report.LayoutExecuted = true;
             report.RenderPasses = pass;
             report.RenderedPages = facts.PageCount;

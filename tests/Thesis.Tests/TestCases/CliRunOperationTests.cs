@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliRunOperationTests
 {
-    static void CliRunReadsRequestJsonAndReturnsSuccessJson()
+    [Fact(DisplayName = "CLI run reads request JSON and returns success JSON")]
+    public void CliRunReadsRequestJsonAndReturnsSuccessJson()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);
@@ -31,7 +34,8 @@ internal static partial class Program
         AssertEqual(context.Paths.WorkingDocument, result.Document);
     }
 
-    static void CliRunDryRunPreviewsMicroEditsWithoutChangingDocx()
+    [Fact(DisplayName = "CLI run dry-run previews micro edits without changing DOCX")]
+    public void CliRunDryRunPreviewsMicroEditsWithoutChangingDocx()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -95,7 +99,8 @@ internal static partial class Program
         AssertEqual(null, map.Paragraphs[0].Runs[0].FontSizeHalfPoints);
     }
 
-    static void CliRunExecuteCanReplaceMultipleParagraphTextMatches()
+    [Fact(DisplayName = "CLI run execute can replace multiple paragraph text matches")]
+    public void CliRunExecuteCanReplaceMultipleParagraphTextMatches()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -137,7 +142,8 @@ internal static partial class Program
         AssertBytesEqual(context.OriginalBytes, File.ReadAllBytes(context.SourceDoc));
     }
 
-    static void CliRunExecuteAppliesMicroEditsAndCreatesSnapshot()
+    [Fact(DisplayName = "CLI run execute applies micro edits and creates snapshot")]
+    public void CliRunExecuteAppliesMicroEditsAndCreatesSnapshot()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -199,7 +205,8 @@ internal static partial class Program
         AssertEqual("32", map.Paragraphs[0].Runs[0].FontSizeHalfPoints);
     }
 
-    static void CliRunExecuteAbortsTransactionOnOperationError()
+    [Fact(DisplayName = "CLI run execute aborts transaction on operation error")]
+    public void CliRunExecuteAbortsTransactionOnOperationError()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -243,7 +250,8 @@ internal static partial class Program
         AssertBytesEqual(before, File.ReadAllBytes(context.Paths.WorkingDocument));
     }
 
-    static void CliRunWrongTypedTargetReturnsOperationDiagnostic()
+    [Fact(DisplayName = "CLI run wrong typed target returns operation diagnostic")]
+    public void CliRunWrongTypedTargetReturnsOperationDiagnostic()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -277,7 +285,8 @@ internal static partial class Program
         AssertEqual("target_value_invalid", result.Diagnostics[0].Code);
     }
 
-    static void CliRunRejectsInvalidRunFontSize()
+    [Fact(DisplayName = "CLI run rejects invalid run font size")]
+    public void CliRunRejectsInvalidRunFontSize()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -313,7 +322,8 @@ internal static partial class Program
         AssertBytesEqual(before, File.ReadAllBytes(context.Paths.WorkingDocument));
     }
 
-    static void CliRunResolveTargetFindsParagraphsByStyleId()
+    [Fact(DisplayName = "CLI run resolveTarget finds paragraphs by styleId")]
+    public void CliRunResolveTargetFindsParagraphsByStyleId()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -349,7 +359,8 @@ internal static partial class Program
         AssertEqual("第一章 绪论", result.Operations[0].Matches[0].Preview);
     }
 
-    static void CliRunResolveTargetIsReadOnlyInExecuteMode()
+    [Fact(DisplayName = "CLI run resolveTarget is read-only in execute mode")]
+    public void CliRunResolveTargetIsReadOnlyInExecuteMode()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -385,7 +396,8 @@ internal static partial class Program
         AssertBytesEqual(before, File.ReadAllBytes(context.Paths.WorkingDocument));
     }
 
-    static void CliRunExecuteResolveTargetDoesNotCreateDefaultSnapshot()
+    [Fact(DisplayName = "CLI run execute resolveTarget does not create default snapshot")]
+    public void CliRunExecuteResolveTargetDoesNotCreateDefaultSnapshot()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -418,7 +430,8 @@ internal static partial class Program
         AssertEqual(1, Directory.EnumerateFiles(context.Paths.SnapshotsDirectory, "*.docx").Count());
     }
 
-    static void CliRunParagraphOperationRejectsTableTarget()
+    [Fact(DisplayName = "CLI run paragraph operation rejects table target")]
+    public void CliRunParagraphOperationRejectsTableTarget()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);

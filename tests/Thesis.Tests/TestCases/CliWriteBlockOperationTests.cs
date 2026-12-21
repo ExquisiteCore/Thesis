@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliWriteBlockOperationTests
 {
-    static void CliRunWriteBlockInsertsRoleFormattedParagraph()
+    [Fact(DisplayName = "CLI run writeBlock inserts role formatted paragraph")]
+    public void CliRunWriteBlockInsertsRoleFormattedParagraph()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -46,7 +49,8 @@ internal static partial class Program
         AssertEqual("宋体", runFormat.EastAsiaFont);
     }
 
-    static void CliRunWriteBlockFormatOverridesProfileValues()
+    [Fact(DisplayName = "CLI run writeBlock format overrides profile values")]
+    public void CliRunWriteBlockFormatOverridesProfileValues()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -97,7 +101,8 @@ internal static partial class Program
         AssertEqual("黑体", runFormat.EastAsiaFont);
     }
 
-    static void CliRunWriteBlockCanReplaceTemplatePlaceholder()
+    [Fact(DisplayName = "CLI run writeBlock can replace template placeholder")]
+    public void CliRunWriteBlockCanReplaceTemplatePlaceholder()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -143,7 +148,8 @@ internal static partial class Program
         AssertEqual("宋体", runFormat.EastAsiaFont);
     }
 
-    static void CliRunWriteBlockRequiresRoleFormat()
+    [Fact(DisplayName = "CLI run writeBlock requires role format")]
+    public void CliRunWriteBlockRequiresRoleFormat()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);

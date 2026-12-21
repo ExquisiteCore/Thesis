@@ -13,7 +13,7 @@ public static class ProjectCompositionService
         bool render, bool requireReady = false, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
     {
         // Capture an immutable revision before crossing onto a background thread.
-        var snapshot = project with { Document = ThesisJson.Deserialize<ThesisProject>(ThesisJson.Serialize(project.Document)) };
+        var snapshot = project with { Document = ThesisJson.Clone(project.Document) };
         return Task.Run(() => Compose(snapshot, output, render, requireReady, progress, cancellationToken), cancellationToken);
     }
 
@@ -21,7 +21,7 @@ public static class ProjectCompositionService
         bool requireReady = false, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        project = project with { Document = ThesisJson.Deserialize<ThesisProject>(ThesisJson.Serialize(project.Document)) };
+        project = project with { Document = ThesisJson.Clone(project.Document) };
         ThesisProjectStore.Validate(project.Document);
         var template = ThesisProjectStore.Resolve(project, project.Document.TemplatePath)
             ?? throw new InvalidDataException("请先选择学校模板或合格论文。");
@@ -43,8 +43,10 @@ public static class ProjectCompositionService
             throw new ArgumentException("输出路径应与项目、模板和配置文件各不相同。");
         ContentPaths.Resolve(project.Document.Content, project.Path);
         foreach (var destination in destinations) ContentPaths.ProtectAssets(project.Document.Content, destination);
-        var work = Path.Combine(Path.GetDirectoryName(project.Path)!, ".thesis", "jobs", Guid.NewGuid().ToString("N"));
+        var jobsRoot = Path.Combine(Path.GetDirectoryName(project.Path)!, ".thesis", "jobs");
+        var work = Path.Combine(jobsRoot, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
+        ProjectSourceCache.PruneOldEntries(jobsRoot, work, maxKeep: 20);
         if (design is not null)
         {
             template = TemplateLibraryStore.Materialize(design, Path.Combine(Path.GetDirectoryName(project.Path)!, ".thesis", "templates", "compiled"));

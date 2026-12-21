@@ -37,7 +37,7 @@ WinUI 3 桌面端与 CLI 共用 `.thesis.json` 项目。用户提供项目时，
 
 GUI 与 CLI 是两个独立入口：前者用于人类编辑/预览，后者供 Agent 自动化。两端共享 `.thesis.json`、有序结构化内容块、`Thesis.Application` 和模板链路。规范正文块包括段落及行内 run、表格、项目图片、LaTeX 源式和有指纹的原生 DOCX 片段；Markdown 只作为导入/导出交换格式。`project create/update --content` 兼容 Markdown 和结构化 `thesisContent` JSON。`project export-markdown --project <path> --out <paper.md>` 导出正文和图片资产；`project pack --project <path> --out <paper.zip>` 打包迁移。保护 `assetDirectory` 与 `thesis-native` 片段的源路径、索引、指纹。GUI 模板设计通过 `templateDesignPath` 引用独立版本；替换模板后清除此字段并重新校准。
 
-GUI 快速预览基于 Open XML，不启动 COM。最终 PDF 才调用 WPS/Word；PDF 审计默认使用内置 .NET，`pythonPath` 仅用于兼容旧 PyMuPDF 检查。公式块的规范源式为 LaTeX；常用表达式由共享 .NET 解析器生成 Office Math Markup Language (OMML)，未知命令保留原式，最终 PDF 需复核。原稿中的完整原生公式仍按带指纹的 DOCX 片段迁移。
+GUI 快速预览基于 Open XML，不启动 COM。最终 PDF 才调用 WPS/Word；PDF 审计完全由内置纯 .NET（PdfPig）完成，不依赖 Python（旧配置中的 `pythonPath` 会被忽略）。公式块的规范源式为 LaTeX；常用表达式由共享 .NET 解析器生成 Office Math Markup Language (OMML)，未知命令保留原式，最终 PDF 需复核。原稿中的完整原生公式仍按带指纹的 DOCX 片段迁移。
 
 Agent 自动化遵循 `inspect → edit → update/compose → validate`：先记录项目指纹，尽量修改对应的原生块；提交更新时回传期望指纹，冲突后重新读取并合并。创建或修改文档资源时复制到项目 `assets/`。保真片段只通过专用解锁流程转换。
 

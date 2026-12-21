@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliProfileRoleOperationTests
 {
-    static void CliRunDryRunPreviewsApplyProfileRoleWithoutChangingDocx()
+    [Fact(DisplayName = "CLI run dry-run previews applyProfileRole without changing DOCX")]
+    public void CliRunDryRunPreviewsApplyProfileRoleWithoutChangingDocx()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -34,7 +37,8 @@ internal static partial class Program
         AssertBytesEqual(before, File.ReadAllBytes(context.Paths.WorkingDocument));
     }
 
-    static void CliRunDryRunPreviewsActualApplyProfileRoleAfterFormat()
+    [Fact(DisplayName = "CLI run dry-run previews actual applyProfileRole after format")]
+    public void CliRunDryRunPreviewsActualApplyProfileRoleAfterFormat()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -96,7 +100,8 @@ internal static partial class Program
         AssertBytesEqual(before, File.ReadAllBytes(context.Paths.WorkingDocument));
     }
 
-    static void CliRunApplyProfileRoleReturnsRoleNotFound()
+    [Fact(DisplayName = "CLI run applyProfileRole returns role_not_found")]
+    public void CliRunApplyProfileRoleReturnsRoleNotFound()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -126,7 +131,8 @@ internal static partial class Program
         AssertEqual("role_not_found", result.Operations[0].Reason);
     }
 
-    static void CliRunApplyProfileRoleRejectsTableTarget()
+    [Fact(DisplayName = "CLI run applyProfileRole rejects table target")]
+    public void CliRunApplyProfileRoleRejectsTableTarget()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -156,7 +162,8 @@ internal static partial class Program
         AssertEqual("target_type_unsupported", result.Operations[0].Reason);
     }
 
-    static void CliRunApplyProfileRoleReturnsFormatMissing()
+    [Fact(DisplayName = "CLI run applyProfileRole returns format missing")]
+    public void CliRunApplyProfileRoleReturnsFormatMissing()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -204,7 +211,8 @@ internal static partial class Program
         AssertEqual("profile_role_format_missing", result.Diagnostics[0].Code);
     }
 
-    static void CliRunExecuteAppliesProfileRoleFormatting()
+    [Fact(DisplayName = "CLI run execute applies profile role formatting")]
+    public void CliRunExecuteAppliesProfileRoleFormatting()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -246,7 +254,8 @@ internal static partial class Program
         AssertEqual("黑体", runFormat.EastAsiaFont);
     }
 
-    static void CliRunApplyProfileRoleUsesRolePolicyFormat()
+    [Fact(DisplayName = "CLI run applyProfileRole uses role policy format")]
+    public void CliRunApplyProfileRoleUsesRolePolicyFormat()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -327,7 +336,8 @@ internal static partial class Program
         AssertEqual("宋体", runFormat.EastAsiaFont);
     }
 
-    static void CliRunApplyProfileRoleUsesFormatClusterFormat()
+    [Fact(DisplayName = "CLI run applyProfileRole uses format cluster format")]
+    public void CliRunApplyProfileRoleUsesFormatClusterFormat()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedFormatMatchDocxWorkspace(temp.Path);
@@ -398,7 +408,8 @@ internal static partial class Program
         AssertEqual("宋体", runFormat.EastAsiaFont);
     }
 
-    static void CliRunApplyProfileRoleFormatOverridesProfileValues()
+    [Fact(DisplayName = "CLI run applyProfileRole format overrides profile values")]
+    public void CliRunApplyProfileRoleFormatOverridesProfileValues()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -442,7 +453,8 @@ internal static partial class Program
         AssertEqual("黑体", runFormat.EastAsiaFont);
     }
 
-    static void CliRunApplyProfileRoleUsesProfileOverrideRoleAliases()
+    [Fact(DisplayName = "CLI run applyProfileRole uses profile override role aliases")]
+    public void CliRunApplyProfileRoleUsesProfileOverrideRoleAliases()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -478,7 +490,8 @@ internal static partial class Program
         AssertContains(result.Operations[0].Matches[0].PreviewAfter!, "\"alignment\":\"center\"");
     }
 
-    static void CliRunApplyProfileRoleRejectsInvalidOverrideFormat()
+    [Fact(DisplayName = "CLI run applyProfileRole rejects invalid override format")]
+    public void CliRunApplyProfileRoleRejectsInvalidOverrideFormat()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -514,7 +527,8 @@ internal static partial class Program
         AssertBytesEqual(before, File.ReadAllBytes(context.Paths.WorkingDocument));
     }
 
-    static void CliRunApplyProfileRoleRejectsInvalidOverrideStyle()
+    [Fact(DisplayName = "CLI run applyProfileRole rejects invalid override style")]
+    public void CliRunApplyProfileRoleRejectsInvalidOverrideStyle()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -552,7 +566,8 @@ internal static partial class Program
         AssertBytesEqual(before, File.ReadAllBytes(context.Paths.WorkingDocument));
     }
 
-    static void CliRunApplyProfileRoleRejectsInvalidOverrideFontSize()
+    [Fact(DisplayName = "CLI run applyProfileRole rejects invalid override font size")]
+    public void CliRunApplyProfileRoleRejectsInvalidOverrideFontSize()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -590,7 +605,8 @@ internal static partial class Program
         AssertBytesEqual(before, File.ReadAllBytes(context.Paths.WorkingDocument));
     }
 
-    static void CliRunApplyProfileRoleRejectsInvalidOverrideValuesInDryRun()
+    [Fact(DisplayName = "CLI run applyProfileRole rejects invalid override values in dry-run")]
+    public void CliRunApplyProfileRoleRejectsInvalidOverrideValuesInDryRun()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -635,7 +651,8 @@ internal static partial class Program
         AssertBytesEqual(before, File.ReadAllBytes(context.Paths.WorkingDocument));
     }
 
-    static void CliRunApplyProfileRoleAcceptsExtractedLowercaseEnumValues()
+    [Fact(DisplayName = "CLI run applyProfileRole accepts extracted lowercase enum values")]
+    public void CliRunApplyProfileRoleAcceptsExtractedLowercaseEnumValues()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);

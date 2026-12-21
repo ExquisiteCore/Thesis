@@ -1,6 +1,8 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+internal static partial class TestSupport
 {
-    static void WriteFixtureDocx(string path)
+    internal static void WriteFixtureDocx(string path)
     {
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         AddZipEntry(
@@ -96,7 +98,7 @@ internal static partial class Program
             """);
     }
 
-    static void WriteFormattedFixtureDocx(string path)
+    internal static void WriteFormattedFixtureDocx(string path)
     {
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         AddZipEntry(
@@ -245,7 +247,7 @@ internal static partial class Program
             """);
     }
 
-    static void WriteMultiSectionThesisTemplateDocx(string path)
+    internal static void WriteMultiSectionThesisTemplateDocx(string path)
     {
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         AddZipEntry(
@@ -358,7 +360,7 @@ internal static partial class Program
             """);
     }
 
-    static void WriteMultiSectionTemplateWithoutTailSectionDocx(string path)
+    internal static void WriteMultiSectionTemplateWithoutTailSectionDocx(string path)
     {
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         AddZipEntry(
@@ -474,7 +476,7 @@ internal static partial class Program
             """);
     }
 
-    static void WriteFrontMatterDocx(string path, string title, string paragraphText, string tableValue)
+    internal static void WriteFrontMatterDocx(string path, string title, string paragraphText, string tableValue)
     {
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         AddZipEntry(
@@ -535,7 +537,7 @@ internal static partial class Program
             """);
     }
 
-    static void WriteCommentedRulesFixtureDocx(string path)
+    internal static void WriteCommentedRulesFixtureDocx(string path)
     {
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         AddZipEntry(
@@ -610,7 +612,7 @@ internal static partial class Program
             """);
     }
 
-    static void WriteFormatMatchFixtureDocx(string path)
+    internal static void WriteFormatMatchFixtureDocx(string path)
     {
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         AddZipEntry(
@@ -702,7 +704,7 @@ internal static partial class Program
             """);
     }
 
-    static void WriteComplexScriptSizeFixtureDocx(string path)
+    internal static void WriteComplexScriptSizeFixtureDocx(string path)
     {
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         AddZipEntry(
@@ -763,21 +765,21 @@ internal static partial class Program
             """);
     }
 
-    static void AddZipEntry(ZipArchive archive, string entryName, string text)
+    internal static void AddZipEntry(ZipArchive archive, string entryName, string text)
     {
         var entry = archive.CreateEntry(entryName);
         using var writer = new StreamWriter(entry.Open());
         writer.Write(text);
     }
 
-    static void WriteSinglePixelPng(string path)
+    internal static void WriteSinglePixelPng(string path)
     {
         File.WriteAllBytes(
             path,
             Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));
     }
 
-    static void WriteDocxWithImageRelationshipIssues(string path)
+    internal static void WriteDocxWithImageRelationshipIssues(string path)
     {
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         AddZipEntry(
@@ -872,7 +874,7 @@ internal static partial class Program
             """);
     }
 
-    static void WriteTemplateDocxWithExistingMediaImage(string path)
+    internal static void WriteTemplateDocxWithExistingMediaImage(string path)
     {
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         AddZipEntry(
@@ -951,7 +953,7 @@ internal static partial class Program
             """);
     }
 
-    static void WriteTemplateDocxWithSharedRootImageRelationships(string path)
+    internal static void WriteTemplateDocxWithSharedRootImageRelationships(string path)
     {
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         AddZipEntry(
@@ -1063,7 +1065,7 @@ internal static partial class Program
             """);
     }
 
-    static void AddImageEntry(ZipArchive archive, string entryName)
+    internal static void AddImageEntry(ZipArchive archive, string entryName)
     {
         var image = archive.CreateEntry(entryName);
         using var stream = image.Open();
@@ -1071,7 +1073,7 @@ internal static partial class Program
         stream.Write(bytes, 0, bytes.Length);
     }
 
-    static void InjectHyperlinkIntoFirstParagraph(string docxPath)
+    internal static void InjectHyperlinkIntoFirstParagraph(string docxPath)
     {
         using var archive = ZipFile.Open(docxPath, ZipArchiveMode.Update);
         var entry = archive.GetEntry("word/document.xml") ?? throw new UnreachableException("Missing document.xml.");
@@ -1089,7 +1091,7 @@ internal static partial class Program
         AddZipEntry(archive, "word/document.xml", xml);
     }
 
-    static void WriteSimpleDocx(string path, string bodyXml)
+    internal static void WriteSimpleDocx(string path, string bodyXml)
     {
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         AddZipEntry(

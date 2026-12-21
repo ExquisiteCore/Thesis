@@ -8,9 +8,28 @@ public static class OpenXmlCompatibilityRepair
 {
     private const string VmlNamespace = "urn:schemas-microsoft-com:vml";
 
+    public static bool NormalizeAll(string path)
+    {
+        using var document = WordprocessingDocument.Open(path, true);
+        return NormalizeAll(document);
+    }
+
+    public static bool NormalizeAll(WordprocessingDocument document)
+    {
+        var changed = NormalizeStyleOrder(document);
+        changed |= NormalizeVmlShapeIds(document);
+        changed |= NormalizeBookmarkIds(document);
+        return changed;
+    }
+
     public static bool NormalizeVmlShapeIds(string path)
     {
         using var document = WordprocessingDocument.Open(path, true);
+        return NormalizeVmlShapeIds(document);
+    }
+
+    public static bool NormalizeVmlShapeIds(WordprocessingDocument document)
+    {
         var used = new HashSet<string>(StringComparer.Ordinal);
         var changed = false;
         if (document.MainDocumentPart is null) return false;
@@ -42,6 +61,11 @@ public static class OpenXmlCompatibilityRepair
     public static bool NormalizeBookmarkIds(string path)
     {
         using var document = WordprocessingDocument.Open(path, true);
+        return NormalizeBookmarkIds(document);
+    }
+
+    public static bool NormalizeBookmarkIds(WordprocessingDocument document)
+    {
         if (document.MainDocumentPart?.Document?.Body is not Body body) return false;
         var starts = body.Descendants<BookmarkStart>().ToArray();
         var endNodes = body.Descendants<BookmarkEnd>().ToArray();
@@ -87,20 +111,33 @@ public static class OpenXmlCompatibilityRepair
     public static bool NormalizeStyleOrder(string path)
     {
         using var doc = WordprocessingDocument.Open(path, true);
+        return NormalizeStyleOrder(doc);
+    }
+
+    public static bool NormalizeStyleOrder(WordprocessingDocument doc)
+    {
+        if (doc.MainDocumentPart is null) return false;
         var changed = false;
-        if (doc.MainDocumentPart?.StyleDefinitionsPart?.Styles is Styles styles)
+        if (doc.MainDocumentPart.StyleDefinitionsPart?.Styles is Styles styles)
         {
-            foreach (var style in styles.Elements<Style>()) changed |= CanonicalizeProperties(style);
-            styles.Save();
+            var stylesChanged = false;
+            foreach (var style in styles.Elements<Style>()) stylesChanged |= CanonicalizeProperties(style);
+            if (stylesChanged)
+            {
+                styles.Save();
+                changed = true;
+            }
         }
-        if (doc.MainDocumentPart?.DocumentSettingsPart?.Settings is Settings settings)
+        if (doc.MainDocumentPart.DocumentSettingsPart?.Settings is Settings settings
+            && CanonicalizeProperties(settings))
         {
-            changed |= CanonicalizeProperties(settings);
             settings.Save();
+            changed = true;
         }
-        foreach (var part in Parts(doc.MainDocumentPart!))
+        foreach (var part in Parts(doc.MainDocumentPart))
         {
             if (part.RootElement is null) continue;
+            var partChanged = false;
             foreach (var element in part.RootElement.Descendants())
             {
                 if (element.LocalName is "jc" or "lvlJc")
@@ -109,14 +146,23 @@ public static class OpenXmlCompatibilityRepair
                     if (attribute.Value is not ("start" or "end")) continue;
                     var rtl = element.Parent?.Descendants().Any(e => e.LocalName == "bidi" && e.GetAttributes().All(a => a.LocalName != "val" || a.Value is not ("0" or "false"))) == true;
                     var value = (attribute.Value == "start") != rtl ? "left" : "right";
-                    element.SetAttribute(new DocumentFormat.OpenXml.OpenXmlAttribute(attribute.Prefix, attribute.LocalName, attribute.NamespaceUri, value));
-                    changed = true;
+                    element.SetAttribute(new OpenXmlAttribute(attribute.Prefix, attribute.LocalName, attribute.NamespaceUri, value));
+                    partChanged = true;
                 }
                 if (element.LocalName == "charset")
+                {
                     foreach (var attribute in element.GetAttributes().Where(a => a.LocalName == "characterSet" && a.Value == "windows-1252").ToArray())
-                    { element.RemoveAttribute(attribute.LocalName, attribute.NamespaceUri); changed = true; }
+                    {
+                        element.RemoveAttribute(attribute.LocalName, attribute.NamespaceUri);
+                        partChanged = true;
+                    }
+                }
             }
-            part.RootElement.Save();
+            if (partChanged)
+            {
+                part.RootElement.Save();
+                changed = true;
+            }
         }
         return changed;
     }

@@ -7,8 +7,19 @@ using A = DocumentFormat.OpenXml.Drawing;
 
 namespace Thesis.OpenXml;
 
-public static class OpenXmlDocumentInspector
+public static partial class OpenXmlDocumentInspector
 {
+    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex WhitespacePattern();
+
+    [GeneratedRegex(@"\s+(?:REF|PAGEREF)\s+\S+(?:\s+\\[A-Za-z*]+)*(?:\s+MERGEFORMAT)?(?:\s+\[[0-9,\-\s]+\])?", RegexOptions.CultureInvariant)]
+    private static partial Regex RefFieldArtifactPattern();
+
+    [GeneratedRegex(@"\s*TOC\s+\\o\s+""[^""]*""(?:\s+\\[A-Za-z]+)*\s*", RegexOptions.CultureInvariant)]
+    private static partial Regex TocFieldArtifactPattern();
+
+    [GeneratedRegex(@"\s+([。．，,.;；:：!?！？])", RegexOptions.CultureInvariant)]
+    private static partial Regex SpaceBeforePunctuationPattern();
     private const int PreviewLimit = 200;
     private const string WordprocessingNamespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
@@ -307,7 +318,7 @@ public static class OpenXmlDocumentInspector
 
     private static List<DocumentNumberingLevel> ReadNumberingLevels(
         NumberingInstance instance,
-        IReadOnlyDictionary<string, AbstractNum> abstractNumbers)
+        Dictionary<string, AbstractNum> abstractNumbers)
     {
         var abstractNumberingId = instance.AbstractNumId?.Val?.Value.ToString();
         if (abstractNumberingId is null || !abstractNumbers.TryGetValue(abstractNumberingId, out var abstractNumber))
@@ -431,7 +442,7 @@ public static class OpenXmlDocumentInspector
 
     private static string CleanCellText(string text)
     {
-        return Regex.Replace(CleanFieldArtifacts(text).Trim(), @"\s+", " ", RegexOptions.CultureInvariant);
+        return WhitespacePattern().Replace(CleanFieldArtifacts(text).Trim(), " ");
     }
 
     private static string CleanParagraphText(string text)
@@ -441,17 +452,9 @@ public static class OpenXmlDocumentInspector
 
     private static string CleanFieldArtifacts(string text)
     {
-        var cleaned = Regex.Replace(
-            text,
-            @"\s+(?:REF|PAGEREF)\s+\S+(?:\s+\\[A-Za-z*]+)*(?:\s+MERGEFORMAT)?(?:\s+\[[0-9,\-\s]+\])?",
-            " ",
-            RegexOptions.CultureInvariant);
-        cleaned = Regex.Replace(
-            cleaned,
-            @"\s*TOC\s+\\o\s+""[^""]*""(?:\s+\\[A-Za-z]+)*\s*",
-            " ",
-            RegexOptions.CultureInvariant);
-        return Regex.Replace(cleaned, @"\s+([。．，,.;；:：!?！？])", "$1", RegexOptions.CultureInvariant);
+        var cleaned = RefFieldArtifactPattern().Replace(text, " ");
+        cleaned = TocFieldArtifactPattern().Replace(cleaned, " ");
+        return SpaceBeforePunctuationPattern().Replace(cleaned, "$1");
     }
 
     private static int GetBodyElementIndex(OpenXmlElement element)
@@ -651,7 +654,7 @@ public static class OpenXmlDocumentInspector
             return partUri["/word/".Length..];
         }
 
-        if (partUri.StartsWith("/", StringComparison.Ordinal))
+        if (partUri.StartsWith('/'))
         {
             return partUri;
         }

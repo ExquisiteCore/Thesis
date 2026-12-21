@@ -3,8 +3,38 @@ using Thesis.Schema;
 
 namespace Thesis.Core;
 
-public static class ThesisTextHeuristics
+public static partial class ThesisTextHeuristics
 {
+    [GeneratedRegex(@"^图\s*[\d一二三四五六七八九十IVXivx]+[-－\.．]?\d*\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex FigureCaptionZhPattern();
+
+    [GeneratedRegex(@"^Figure\s+\d+(?:[-.]\d+)?\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FigureCaptionEnPattern();
+
+    [GeneratedRegex(@"^表\s*[\d一二三四五六七八九十IVXivx]+[-－\.．]?\d*\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex TableCaptionZhPattern();
+
+    [GeneratedRegex(@"^Table\s+\d+(?:[-.]\d+)?\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TableCaptionEnPattern();
+
+    [GeneratedRegex(@"^第[一二三四五六七八九十百千万零〇两0-9Xx]+章(?![\d.．、])", RegexOptions.CultureInvariant)]
+    private static partial Regex DirectHeading1Pattern();
+
+    [GeneratedRegex(@"^\d{1,2}\.\d{1,2}(?!\.)\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex DirectHeading2Pattern();
+
+    [GeneratedRegex(@"^\d{1,2}\.\d{1,2}\.\d{1,2}(?!\.)\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex DirectHeading3Pattern();
+
+    [GeneratedRegex(@"^(?:注：|\d+、|\[序号\])", RegexOptions.CultureInvariant)]
+    private static partial Regex NonBodyPrefixPattern();
+
+    [GeneratedRegex(@"\.{3,}|\d\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex TocTailPattern();
+
+    [GeneratedRegex(@"^(?:第[一二三四五六七八九十百千万零〇两0-9Xx]+章|\d{1,2}\.\d{1,2}|[A-Za-z].+)", RegexOptions.CultureInvariant)]
+    private static partial Regex TocEntryStartPattern();
+
     public static bool IsChineseAbstractHeading(string text)
     {
         var normalized = NormalizeHeading(text);
@@ -57,15 +87,13 @@ public static class ThesisTextHeuristics
     public static bool IsFigureCaption(string text)
     {
         var trimmed = text.Trim();
-        return Regex.IsMatch(trimmed, @"^图\s*[\d一二三四五六七八九十IVXivx]+[-－\.．]?\d*\s+", RegexOptions.CultureInvariant)
-            || Regex.IsMatch(trimmed, @"^Figure\s+\d+(?:[-.]\d+)?\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return FigureCaptionZhPattern().IsMatch(trimmed) || FigureCaptionEnPattern().IsMatch(trimmed);
     }
 
     public static bool IsTableCaption(string text)
     {
         var trimmed = text.Trim();
-        return Regex.IsMatch(trimmed, @"^表\s*[\d一二三四五六七八九十IVXivx]+[-－\.．]?\d*\s+", RegexOptions.CultureInvariant)
-            || Regex.IsMatch(trimmed, @"^Table\s+\d+(?:[-.]\d+)?\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return TableCaptionZhPattern().IsMatch(trimmed) || TableCaptionEnPattern().IsMatch(trimmed);
     }
 
     public static bool IsDirectHeading1(DocumentParagraph paragraph)
@@ -75,7 +103,7 @@ public static class ThesisTextHeuristics
             return false;
         }
 
-        return Regex.IsMatch(paragraph.Text.Trim(), @"^第[一二三四五六七八九十百千万零〇两0-9Xx]+章(?![\d.．、])", RegexOptions.CultureInvariant)
+        return DirectHeading1Pattern().IsMatch(paragraph.Text.Trim())
             && string.Equals(paragraph.Format.Alignment, "center", StringComparison.OrdinalIgnoreCase)
             && paragraph.Format.RunFormat?.Bold == true
             && GetFontSize(paragraph) >= 30;
@@ -84,7 +112,7 @@ public static class ThesisTextHeuristics
     public static bool IsDirectHeading2(DocumentParagraph paragraph)
     {
         return !IsLikelyTocLine(paragraph.Text)
-            && Regex.IsMatch(paragraph.Text.Trim(), @"^\d{1,2}\.\d{1,2}(?!\.)\s+", RegexOptions.CultureInvariant)
+            && DirectHeading2Pattern().IsMatch(paragraph.Text.Trim())
             && IsLeftOrDefaultAligned(paragraph)
             && paragraph.Format.RunFormat?.Bold == true
             && GetFontSize(paragraph) is >= 23 and <= 26
@@ -94,7 +122,7 @@ public static class ThesisTextHeuristics
     public static bool IsDirectHeading3(DocumentParagraph paragraph)
     {
         return !IsLikelyTocLine(paragraph.Text)
-            && Regex.IsMatch(paragraph.Text.Trim(), @"^\d{1,2}\.\d{1,2}\.\d{1,2}(?!\.)\s+", RegexOptions.CultureInvariant)
+            && DirectHeading3Pattern().IsMatch(paragraph.Text.Trim())
             && IsLeftOrDefaultAligned(paragraph)
             && paragraph.Format.RunFormat?.Bold == true
             && GetFontSize(paragraph) is >= 20 and <= 22
@@ -110,7 +138,7 @@ public static class ThesisTextHeuristics
             || IsDirectHeading1(paragraph)
             || IsDirectHeading2(paragraph)
             || IsDirectHeading3(paragraph)
-            || Regex.IsMatch(text, @"^(?:注：|\d+、|\[序号\])", RegexOptions.CultureInvariant))
+            || NonBodyPrefixPattern().IsMatch(text))
         {
             return false;
         }
@@ -137,8 +165,7 @@ public static class ThesisTextHeuristics
         return text.Contains('\t')
             || text.Contains("……", StringComparison.Ordinal)
             || text.Contains("......", StringComparison.Ordinal)
-            || Regex.IsMatch(text, @"\.{3,}|\d\s*$", RegexOptions.CultureInvariant)
-                && Regex.IsMatch(text.Trim(), @"^(?:第[一二三四五六七八九十百千万零〇两0-9Xx]+章|\d{1,2}\.\d{1,2}|[A-Za-z].+)", RegexOptions.CultureInvariant);
+            || TocTailPattern().IsMatch(text) && TocEntryStartPattern().IsMatch(text.Trim());
     }
 
     public static Func<string, bool>? SemanticRolePredicate(string role)

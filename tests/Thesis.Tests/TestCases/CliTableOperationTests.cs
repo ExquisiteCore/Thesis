@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliTableOperationTests
 {
-    static void CliRunDryRunPreviewsApplyProfileTableWithoutChangingDocx()
+    [Fact(DisplayName = "CLI run dry-run previews applyProfileTable without changing DOCX")]
+    public void CliRunDryRunPreviewsApplyProfileTableWithoutChangingDocx()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -37,7 +40,8 @@ internal static partial class Program
         AssertBytesEqual(before, File.ReadAllBytes(context.Paths.WorkingDocument));
     }
 
-    static void CliRunExecuteAppliesProfileTableFormatting()
+    [Fact(DisplayName = "CLI run execute applies profile table formatting")]
+    public void CliRunExecuteAppliesProfileTableFormatting()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -93,7 +97,8 @@ internal static partial class Program
         AssertEqual("宋体", format.FirstCellParagraphFormat.RunFormat.EastAsiaFont);
     }
 
-    static void CliRunApplyProfileTableUsesNamedArchetype()
+    [Fact(DisplayName = "CLI run applyProfileTable uses named archetype")]
+    public void CliRunApplyProfileTableUsesNamedArchetype()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -183,7 +188,8 @@ internal static partial class Program
         AssertEqual("宋体", format.FirstCellParagraphFormat.RunFormat.EastAsiaFont);
     }
 
-    static void CliRunApplyProfileTableUsesMatchingArchetypeWhenDefaultIsMissing()
+    [Fact(DisplayName = "CLI run applyProfileTable uses matching archetype when default is missing")]
+    public void CliRunApplyProfileTableUsesMatchingArchetypeWhenDefaultIsMissing()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -248,7 +254,8 @@ internal static partial class Program
         AssertEqual("single", format.Borders.InsideHorizontal!.Value);
     }
 
-    static void CliRunApplyProfileTableReturnsFormatMissing()
+    [Fact(DisplayName = "CLI run applyProfileTable returns format missing")]
+    public void CliRunApplyProfileTableReturnsFormatMissing()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -290,7 +297,8 @@ internal static partial class Program
         AssertEqual("profile_table_format_missing", result.Diagnostics[0].Code);
     }
 
-    static void CliRunExecuteAppliesTableMicroOperations()
+    [Fact(DisplayName = "CLI run execute applies table micro operations")]
+    public void CliRunExecuteAppliesTableMicroOperations()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -379,7 +387,8 @@ internal static partial class Program
         AssertEqual("黑体", table.Format.FirstCellParagraphFormat.RunFormat.EastAsiaFont);
     }
 
-    static void CliRunDryRunPreviewsTableCellTextWithoutChangingDocx()
+    [Fact(DisplayName = "CLI run dry-run previews table cell text without changing DOCX")]
+    public void CliRunDryRunPreviewsTableCellTextWithoutChangingDocx()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -412,7 +421,8 @@ internal static partial class Program
         AssertBytesEqual(before, File.ReadAllBytes(context.Paths.WorkingDocument));
     }
 
-    static void CliRunTableBorderUpdateCanSetOneSideOnBareTable()
+    [Fact(DisplayName = "CLI run table border update can set one side on bare table")]
+    public void CliRunTableBorderUpdateCanSetOneSideOnBareTable()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -455,7 +465,8 @@ internal static partial class Program
         AssertEqual(null, borders.InsideVertical);
     }
 
-    static void CliRunTableBorderUpdatePreservesExistingSides()
+    [Fact(DisplayName = "CLI run table border update preserves existing sides")]
+    public void CliRunTableBorderUpdatePreservesExistingSides()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -521,7 +532,8 @@ internal static partial class Program
         AssertEqual("nil", borders.InsideVertical!.Value);
     }
 
-    static void CliRunApplyThreeLineTableSetsAcademicBorders()
+    [Fact(DisplayName = "CLI run applyThreeLineTable sets academic borders")]
+    public void CliRunApplyThreeLineTableSetsAcademicBorders()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -562,7 +574,8 @@ internal static partial class Program
         AssertEqual("nil", format.Borders.InsideVertical!.Value);
     }
 
-    static void CliRunTableCellOperationRejectsTableTarget()
+    [Fact(DisplayName = "CLI run table cell operation rejects table target")]
+    public void CliRunTableCellOperationRejectsTableTarget()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);

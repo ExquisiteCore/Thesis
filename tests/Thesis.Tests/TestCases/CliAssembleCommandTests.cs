@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliAssembleCommandTests
 {
-    static void CliAssemblePreservesTemplatePackageAndWritesContent()
+    [Fact(DisplayName = "CLI assemble preserves template package and writes content")]
+    public void CliAssemblePreservesTemplatePackageAndWritesContent()
     {
         using var temp = new TempDirectory();
         var templatePath = Path.Combine(temp.Path, "template.docx");
@@ -124,7 +127,8 @@ internal static partial class Program
         AssertEqual(true, map.FinalizationReasons.Contains("toc"));
     }
 
-    static void CliAssemblePreservesTemplatePrefixReplacesBodyAndDropsTemplateTail()
+    [Fact(DisplayName = "CLI assemble preserves template prefix replaces body and drops template tail")]
+    public void CliAssemblePreservesTemplatePrefixReplacesBodyAndDropsTemplateTail()
     {
         using var temp = new TempDirectory();
         var templatePath = Path.Combine(temp.Path, "template.docx");
@@ -201,7 +205,8 @@ internal static partial class Program
         AssertEqual("rIdBodyHeader", map.Sections[1].Headers[0].RelationshipId);
     }
 
-    static void CliAssembleUsesLastBodySectionWhenTemplateHasNoTailSection()
+    [Fact(DisplayName = "CLI assemble uses last body section when template has no tail section")]
+    public void CliAssembleUsesLastBodySectionWhenTemplateHasNoTailSection()
     {
         using var temp = new TempDirectory();
         var templatePath = Path.Combine(temp.Path, "template.docx");
@@ -275,7 +280,8 @@ internal static partial class Program
         AssertEqual(true, map.Paragraphs.Any(paragraph => paragraph.Text == "正式正文段落。"));
     }
 
-    static void CliAssembleCanInsertFrontMatterDocumentsBeforeThesisBody()
+    [Fact(DisplayName = "CLI assemble can insert front matter documents before thesis body")]
+    public void CliAssembleCanInsertFrontMatterDocumentsBeforeThesisBody()
     {
         using var temp = new TempDirectory();
         var templatePath = Path.Combine(temp.Path, "template.docx");
@@ -357,7 +363,8 @@ internal static partial class Program
         AssertEqual(true, map.Tables.Any(table => table.TextPreview.Contains("开题报告表格值", StringComparison.Ordinal)));
     }
 
-    static void CliAssembleCanInsertContentImages()
+    [Fact(DisplayName = "CLI assemble can insert content images")]
+    public void CliAssembleCanInsertContentImages()
     {
         using var temp = new TempDirectory();
         var templatePath = Path.Combine(temp.Path, "template.docx");
@@ -453,7 +460,7 @@ internal static partial class Program
         var imagePartUri = imagePart.Uri.ToString();
         var imageRelationship = document.MainDocumentPart.Parts.Single(part => ReferenceEquals(part.OpenXmlPart, imagePart));
         AssertEqual(true, imagePartUri.StartsWith("/word/media/", StringComparison.Ordinal));
-        AssertEqual(false, imageRelationship.RelationshipId.StartsWith("/", StringComparison.Ordinal));
+        AssertEqual(false, imageRelationship.RelationshipId.StartsWith('/'));
 
         AssertEqual(true, OpenXmlDocumentInspector.TryInspect(outputPath, out var map, out var diagnostic));
         AssertEqual(null, diagnostic);
@@ -462,14 +469,15 @@ internal static partial class Program
         AssertEqual(true, map.Package.Relationships.Any(relationship =>
             relationship.Type == "image"
             && relationship.Target.StartsWith("media/", StringComparison.Ordinal)
-            && !relationship.Target.StartsWith("/", StringComparison.Ordinal)));
+            && !relationship.Target.StartsWith('/')));
         var texts = map!.Paragraphs.Select(paragraph => paragraph.Text).ToList();
         AssertEqual(true, texts.IndexOf("图前正文。") < texts.IndexOf("图 1-1 测试图片"));
         AssertEqual(true, texts.IndexOf("图 1-1 测试图片") < texts.IndexOf("图后正文。"));
         AssertEqual("center", map.Paragraphs.First(paragraph => paragraph.Text == "图 1-1 测试图片").Format.Alignment);
     }
 
-    static void CliAssembleKeepsDistinctImagesWhenMediaBasenamesCollide()
+    [Fact(DisplayName = "CLI assemble keeps distinct images when media basenames collide")]
+    public void CliAssembleKeepsDistinctImagesWhenMediaBasenamesCollide()
     {
         using var temp = new TempDirectory();
         var templatePath = Path.Combine(temp.Path, "template.docx");
@@ -548,7 +556,8 @@ internal static partial class Program
             .Count());
     }
 
-    static void CliAssembleNormalizesSharedAndParentRelativeImageTargets()
+    [Fact(DisplayName = "CLI assemble normalizes shared and parent-relative image targets")]
+    public void CliAssembleNormalizesSharedAndParentRelativeImageTargets()
     {
         using var temp = new TempDirectory();
         var templatePath = Path.Combine(temp.Path, "template.docx");
@@ -604,7 +613,8 @@ internal static partial class Program
         AssertEqual(2, imageTargets.Distinct(StringComparer.OrdinalIgnoreCase).Count());
     }
 
-    static void CliAssembleRefusesUnsafeOutputPaths()
+    [Fact(DisplayName = "CLI assemble refuses unsafe output paths")]
+    public void CliAssembleRefusesUnsafeOutputPaths()
     {
         using var temp = new TempDirectory();
         var templatePath = Path.Combine(temp.Path, "template.docx");

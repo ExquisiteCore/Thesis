@@ -82,7 +82,7 @@ public static class MarkdownProjectFormat
         void Section(string name, string? text, int level = 2)
         {
             if (text is null) return;
-            b.Append(new string('#', level)).Append(' ').AppendLine(name).AppendLine().AppendLine(text).AppendLine();
+            b.Append('#', level).Append(' ').AppendLine(name).AppendLine().AppendLine(text).AppendLine();
         }
         Section("摘要", content.AbstractZh); Section("Abstract", content.AbstractEn);
         foreach (var chapter in content.Chapters)
@@ -114,14 +114,14 @@ public static class MarkdownProjectFormat
     internal static string CopyAsset(string path, string directory)
     {
         using var stream = File.OpenRead(path);
-        var hash = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+        var hash = Convert.ToHexStringLower(SHA256.HashData(stream));
         Directory.CreateDirectory(directory);
         var destination = Path.Combine(directory, hash + Path.GetExtension(path).ToLowerInvariant());
         using var lease = OutputPathLease.Acquire([destination]);
         if (File.Exists(destination))
         {
             using var existing = File.OpenRead(destination);
-            if (Convert.ToHexString(SHA256.HashData(existing)).ToLowerInvariant() != hash) throw new IOException("项目资源校验失败：" + Path.GetFileName(destination));
+            if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(existing)), hash, StringComparison.Ordinal)) throw new IOException("项目资源校验失败：" + Path.GetFileName(destination));
             return destination;
         }
         using var transaction = new FileOutputTransaction();

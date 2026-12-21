@@ -88,7 +88,7 @@ public static class TemplateProfileBuilder
             && imageRelationships.All(relationship =>
                 string.IsNullOrWhiteSpace(relationship.TargetMode)
                 && relationship.Target.StartsWith("media/", StringComparison.Ordinal)
-                && !relationship.Target.StartsWith("/", StringComparison.Ordinal));
+                && !relationship.Target.StartsWith('/'));
 
         return new ProfilePackagePolicy
         {
@@ -451,7 +451,7 @@ public static class TemplateProfileBuilder
             .ThenBy(archetype => archetype.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
-    private static ProfileTableArchetype BuildTableArchetype(IReadOnlyList<DocumentTable> tables, int ordinal)
+    private static ProfileTableArchetype BuildTableArchetype(List<DocumentTable> tables, int ordinal)
     {
         var firstTable = tables[0];
         var isThreeLine = IsThreeLineTable(firstTable.Format);

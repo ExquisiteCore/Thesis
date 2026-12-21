@@ -5,7 +5,7 @@ namespace Thesis.Application;
 
 public static class DocumentPreviewService
 {
-    public static DocumentPreview Content(ThesisContent content, TemplateDesign? design = null, CancellationToken cancellationToken = default, bool chaptersOnly = false)
+    public static DocumentPreview Content(ThesisContent content, TemplateDesign? design = null, bool chaptersOnly = false, CancellationToken cancellationToken = default)
     {
         var profile = new TemplateProfile();
         if (design is not null)

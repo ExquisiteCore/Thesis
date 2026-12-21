@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class SessionInitializationTests
 {
-    static void SessionPathsResolvesExpectedFilenames()
+    [Fact(DisplayName = "SessionPaths resolves expected filenames")]
+    public void SessionPathsResolvesExpectedFilenames()
     {
         var root = Path.Combine(Path.GetTempPath(), "thesis-tests", Guid.NewGuid().ToString("N"));
         var paths = SessionPaths.FromWorkspace(root);
@@ -15,7 +18,8 @@ internal static partial class Program
         AssertEqual(Path.Combine(Path.GetFullPath(root), "cache"), paths.CacheDirectory);
     }
 
-    static void SessionInitializerCreatesFilesAndRefusesExistingWorkspace()
+    [Fact(DisplayName = "SessionInitializer creates workspace files and refuses existing workspace")]
+    public void SessionInitializerCreatesFilesAndRefusesExistingWorkspace()
     {
         using var temp = new TempDirectory();
         var sourceDoc = Path.Combine(temp.Path, "source.docx");
@@ -47,7 +51,8 @@ internal static partial class Program
         AssertEqual(true, refused.Diagnostics.Count > 0);
     }
 
-    static void SessionInitializerRefusesNonEmptyStaleWorkspace()
+    [Fact(DisplayName = "SessionInitializer refuses non-empty stale workspace")]
+    public void SessionInitializerRefusesNonEmptyStaleWorkspace()
     {
         using var temp = new TempDirectory();
         var sourceDoc = Path.Combine(temp.Path, "source.docx");
@@ -67,7 +72,8 @@ internal static partial class Program
         AssertEqual(false, File.Exists(paths.WorkingDocument));
     }
 
-    static void SessionInitializerRefusesLockedWorkspace()
+    [Fact(DisplayName = "SessionInitializer refuses locked workspace")]
+    public void SessionInitializerRefusesLockedWorkspace()
     {
         using var temp = new TempDirectory();
         var sourceDoc = Path.Combine(temp.Path, "source.docx");
@@ -87,7 +93,8 @@ internal static partial class Program
         AssertEqual(false, File.Exists(paths.WorkingDocument));
     }
 
-    static void SessionInitializerReleasesLockAfterValidationErrors()
+    [Fact(DisplayName = "SessionInitializer releases lock after validation errors")]
+    public void SessionInitializerReleasesLockAfterValidationErrors()
     {
         using var temp = new TempDirectory();
         var missingSourceDoc = Path.Combine(temp.Path, "missing.docx");

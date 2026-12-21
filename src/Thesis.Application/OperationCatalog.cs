@@ -1,9 +1,9 @@
 using System.Text.Json.Nodes;
 using Thesis.Schema;
 
-namespace Thesis.Cli;
+namespace Thesis.Application;
 
-internal static class OperationCatalog
+public static class OperationCatalog
 {
     private static readonly OperationCatalogItem[] Items =
     [

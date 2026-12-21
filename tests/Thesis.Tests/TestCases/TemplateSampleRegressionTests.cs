@@ -6,6 +6,8 @@ using Thesis.OpenXml;
 using Thesis.Schema;
 using Xunit;
 
+namespace Thesis.Tests;
+
 public sealed class TemplateSampleRegressionTests : IDisposable
 {
     private readonly string directory = Path.Combine(Path.GetTempPath(), "thesis-template-sample-" + Guid.NewGuid().ToString("N"));

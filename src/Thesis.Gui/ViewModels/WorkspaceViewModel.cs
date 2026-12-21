@@ -29,12 +29,26 @@ public sealed class OutlineItem(string id, string label, string kind, Func<strin
 }
 
 /// <summary>UI state and editing intent; persistence and composition live in Application.</summary>
-public sealed partial class WorkspaceViewModel : INotifyPropertyChanged
+public sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisposable
 {
+    private static readonly string[] SelectedChangedProperties =
+    [
+        nameof(Selected), nameof(Heading), nameof(Body), nameof(CharacterCount),
+        nameof(EditorHint), nameof(BodyReadOnly), nameof(HeadingReadOnly), nameof(CanDelete)
+    ];
+
+    private static readonly string[] ContentChangedProperties =
+    [
+        nameof(Body), nameof(Heading), nameof(Title), nameof(Author),
+        nameof(Keywords), nameof(KeywordsEnglish), nameof(TotalCharacters)
+    ];
+
+    private const int MaxUndoHistory = 20;
     private OpenThesisProject? opened;
     private OutlineItem? selected;
     private bool busy;
     private bool dirty;
+    private bool disposed;
     private string status = "新建论文项目，或打开已有项目开始写作。";
     private string errorMessage = "";
     private string errorDetails = "";
@@ -42,7 +56,7 @@ public sealed partial class WorkspaceViewModel : INotifyPropertyChanged
     private CancellationTokenSource? job;
     private readonly SemaphoreSlim saveGate = new(1, 1);
     private long editGeneration;
-    private readonly Stack<ThesisContent> history = new();
+    private readonly LinkedList<ThesisContent> history = new();
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? Edited;
     public event EventHandler? ContentReloaded;
@@ -103,7 +117,7 @@ public sealed partial class WorkspaceViewModel : INotifyPropertyChanged
     {
         if (Selected is null || BodyReadOnly) return;
         if (Selected.Kind == "front") { Body = string.Join("\n", blocks.Select(ContentEditing.Text)); return; }
-        if (Selected.ReadMarkdown() is null && ThesisJson.Serialize(Selected.ReadBlocks()) == ThesisJson.Serialize(blocks)) return;
+        if (Selected.ReadMarkdown() is null && ContentEditing.AreBlocksEqual(Selected.ReadBlocks(), blocks)) return;
         Selected.WriteBlocks(blocks);
         Changed();
         Notify(nameof(CharacterCount));
@@ -114,7 +128,7 @@ public sealed partial class WorkspaceViewModel : INotifyPropertyChanged
         set
         {
             selected = value;
-            foreach (var property in new[] { nameof(Selected), nameof(Heading), nameof(Body), nameof(CharacterCount), nameof(EditorHint), nameof(BodyReadOnly), nameof(HeadingReadOnly), nameof(CanDelete) }) Notify(property);
+            foreach (var property in SelectedChangedProperties) Notify(property);
         }
     }
     public string? DocumentPath { get; private set; }
@@ -177,7 +191,7 @@ public sealed partial class WorkspaceViewModel : INotifyPropertyChanged
         {
             if (opened is null || !dirty) return;
             var document = opened.Document;
-            var snapshot = opened with { Document = ThesisJson.Deserialize<ThesisProject>(ThesisJson.Serialize(document)) };
+            var snapshot = opened with { Document = ThesisJson.Clone(document) };
             var generation = editGeneration;
             await Task.Run(() => ProjectHistoryStore.WriteRecovery(snapshot));
             var saved = await Task.Run(() => ThesisProjectStore.Save(snapshot));
@@ -200,7 +214,7 @@ public sealed partial class WorkspaceViewModel : INotifyPropertyChanged
         await saveGate.WaitAsync();
         try
         {
-            var copy = ThesisJson.Deserialize<ThesisProject>(ThesisJson.Serialize(opened.Document));
+            var copy = ThesisJson.Clone(opened.Document);
             copy.Id = Guid.NewGuid().ToString("N");
             copy.Revision = 0;
             copy.TemplatePath = ThesisProjectStore.Resolve(opened, copy.TemplatePath);
@@ -319,7 +333,9 @@ public sealed partial class WorkspaceViewModel : INotifyPropertyChanged
     public void UndoStructure()
     {
         if (!CanUndo || opened is null) return;
-        opened.Document.Content = history.Pop();
+        var previous = history.Last!.Value;
+        history.RemoveLast();
+        opened.Document.Content = previous;
         opened.Document.PlanPath = null;
         RebuildOutline();
         Changed();
@@ -450,20 +466,25 @@ public sealed partial class WorkspaceViewModel : INotifyPropertyChanged
         DocumentPath = PdfPath = null;
         Notify(nameof(ProjectLabel)); Notify(nameof(IsDirty)); Notify(nameof(SaveState));
         Notify(nameof(CanUndo));
-        foreach (var property in new[] { nameof(Body), nameof(Heading), nameof(Title), nameof(Author), nameof(Keywords), nameof(KeywordsEnglish), nameof(TotalCharacters) }) Notify(property);
+        foreach (var property in ContentChangedProperties) Notify(property);
         Edited?.Invoke(this, EventArgs.Empty);
     }
     private void Remember()
     {
         if (opened is not null)
         {
-            if (history.Count >= 20)
-            {
-                var recent = history.Take(19).Reverse().ToArray(); history.Clear();
-                foreach (var item in recent) history.Push(item);
-            }
-            history.Push(ThesisJson.Deserialize<ThesisContent>(ThesisJson.Serialize(opened.Document.Content)));
+            if (history.Count >= MaxUndoHistory) history.RemoveFirst();
+            history.AddLast(ThesisJson.Clone(opened.Document.Content));
         }
+    }
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        job?.Cancel();
+        job?.Dispose();
+        job = null;
+        saveGate.Dispose();
     }
     private void NotifyAll() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
     private void Notify([CallerMemberName] string? property = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));

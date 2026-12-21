@@ -1,6 +1,8 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+internal static partial class TestSupport
 {
-    static void WriteResolverProfile(WorkspaceContext context, bool includeAmbiguousZhEvidence = true)
+    internal static void WriteResolverProfile(WorkspaceContext context, bool includeAmbiguousZhEvidence = true)
     {
         var zhEvidence = new List<ProfileParagraphEvidence>
         {
@@ -46,7 +48,7 @@ internal static partial class Program
         File.WriteAllText(context.Paths.ProfileJson, ThesisJson.Serialize(profile));
     }
 
-    static void WriteProfileWithAbstractFormat(WorkspaceContext context)
+    internal static void WriteProfileWithAbstractFormat(WorkspaceContext context)
     {
         var profile = new TemplateProfile
         {
@@ -81,7 +83,7 @@ internal static partial class Program
         File.WriteAllText(context.Paths.ProfileJson, ThesisJson.Serialize(profile));
     }
 
-    static void WriteProfileWithBodyFormat(WorkspaceContext context)
+    internal static void WriteProfileWithBodyFormat(WorkspaceContext context)
     {
         var profile = new TemplateProfile
         {
@@ -119,7 +121,7 @@ internal static partial class Program
         File.WriteAllText(context.Paths.ProfileJson, ThesisJson.Serialize(profile));
     }
 
-    static void WriteProfileWithTableFormat(WorkspaceContext context)
+    internal static void WriteProfileWithTableFormat(WorkspaceContext context)
     {
         var profile = new TemplateProfile
         {

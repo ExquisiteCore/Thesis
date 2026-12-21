@@ -8,6 +8,8 @@ using Thesis.Schema;
 using Xunit;
 using M = DocumentFormat.OpenXml.Math;
 
+namespace Thesis.Tests;
+
 public sealed class NativeEditingTests : IDisposable
 {
     private readonly string directory = Path.Combine(Path.GetTempPath(), "thesis-native-" + Guid.NewGuid().ToString("N"));
@@ -18,7 +20,7 @@ public sealed class NativeEditingTests : IDisposable
     public async Task NativeBlocksSurviveGuiSaveCliGenerationAndReload()
     {
         var projectPath = Path.Combine(directory, "paper.thesis.json");
-        var viewModel = new WorkspaceViewModel();
+        using var viewModel = new WorkspaceViewModel(directory);
         await viewModel.CreateAsync(projectPath);
         var blocks = new List<ThesisContentBlock>
         {

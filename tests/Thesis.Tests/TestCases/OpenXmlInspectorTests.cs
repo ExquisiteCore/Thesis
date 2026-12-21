@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class OpenXmlInspectorTests
 {
-    static void OpenXmlInspectorReadsDocumentMap()
+    [Fact(DisplayName = "OpenXml inspector reads paragraphs, styles, numbering, sections, and tables")]
+    public void OpenXmlInspectorReadsDocumentMap()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "fixture.docx");
@@ -40,7 +43,8 @@ internal static partial class Program
         AssertContains(map.Tables[0].TextPreview, "B2");
     }
 
-    static void OpenXmlInspectorReadsParagraphAndRunFormatSamples()
+    [Fact(DisplayName = "OpenXml inspector reads paragraph and run format samples")]
+    public void OpenXmlInspectorReadsParagraphAndRunFormatSamples()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "formatted-fixture.docx");
@@ -72,7 +76,8 @@ internal static partial class Program
         AssertEqual((bool?)null, emptyRunFormat.Italic);
     }
 
-    static void OpenXmlInspectorFallsBackToComplexScriptFontSize()
+    [Fact(DisplayName = "OpenXml inspector falls back to complex script font size")]
+    public void OpenXmlInspectorFallsBackToComplexScriptFontSize()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "complex-size.docx");
@@ -84,7 +89,8 @@ internal static partial class Program
         AssertEqual("21", map.Paragraphs[0].Runs[0].FontSizeHalfPoints);
     }
 
-    static void OpenXmlInspectorReadsStyleUsageAndOutlineFacts()
+    [Fact(DisplayName = "OpenXml inspector reads style usage and outline facts")]
+    public void OpenXmlInspectorReadsStyleUsageAndOutlineFacts()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "formatted.docx");
@@ -100,7 +106,8 @@ internal static partial class Program
         AssertEqual(true, headingStyle.UsageCount > 0);
     }
 
-    static void OpenXmlInspectorReadsOutlineFactsFromStyleDefinitions()
+    [Fact(DisplayName = "OpenXml inspector reads outline facts from style definitions")]
+    public void OpenXmlInspectorReadsOutlineFactsFromStyleDefinitions()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "style-outline.docx");
@@ -113,7 +120,8 @@ internal static partial class Program
         AssertEqual(0, heading.OutlineLevel);
     }
 
-    static void OpenXmlInspectorReadsTableFormatSamples()
+    [Fact(DisplayName = "OpenXml inspector reads table format samples")]
+    public void OpenXmlInspectorReadsTableFormatSamples()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "formatted-table-fixture.docx");
@@ -147,7 +155,8 @@ internal static partial class Program
         AssertEqual("宋体", table.Format.FirstCellParagraphFormat.RunFormat.EastAsiaFont);
     }
 
-    static void CliInspectIncludesDocumentMapForDocxWorkspaces()
+    [Fact(DisplayName = "CLI inspect includes document map for DOCX workspaces")]
+    public void CliInspectIncludesDocumentMapForDocxWorkspaces()
     {
         using var temp = new TempDirectory();
         var sourceDoc = Path.Combine(temp.Path, "source.docx");
@@ -177,7 +186,8 @@ internal static partial class Program
         AssertDoesNotContain(rawJson, "\"DocumentMap\"");
     }
 
-    static void CliInspectReportsJsonWarningWhenDocumentMapUnavailable()
+    [Fact(DisplayName = "CLI inspect reports JSON warning when document map is unavailable")]
+    public void CliInspectReportsJsonWarningWhenDocumentMapUnavailable()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedWorkspace(temp.Path);

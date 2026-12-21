@@ -1,6 +1,8 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+internal static partial class TestSupport
 {
-    static void AssertEqual<T>(T expected, T actual)
+    internal static void AssertEqual<T>(T expected, T actual)
     {
         if (!EqualityComparer<T>.Default.Equals(expected, actual))
         {
@@ -8,7 +10,7 @@ internal static partial class Program
         }
     }
 
-    static void AssertContains(string text, string expected)
+    internal static void AssertContains(string text, string expected)
     {
         if (!text.Contains(expected, StringComparison.Ordinal))
         {
@@ -16,7 +18,7 @@ internal static partial class Program
         }
     }
 
-    static void AssertDoesNotContain(string text, string unexpected)
+    internal static void AssertDoesNotContain(string text, string unexpected)
     {
         if (text.Contains(unexpected, StringComparison.Ordinal))
         {
@@ -24,7 +26,7 @@ internal static partial class Program
         }
     }
 
-    static void AssertBytesEqual(byte[] expected, byte[] actual)
+    internal static void AssertBytesEqual(byte[] expected, byte[] actual)
     {
         if (!expected.SequenceEqual(actual))
         {

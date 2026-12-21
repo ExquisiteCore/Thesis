@@ -29,7 +29,7 @@ internal static class ProjectCommand
             case "repair-outline":
                 var repairedPath = options.Path("--out");
                 if (File.Exists(repairedPath)) throw new IOException("大纲修复副本应保存到一个新文件。");
-                var repaired = ThesisJson.Deserialize<ThesisProject>(ThesisJson.Serialize(opened.Document));
+                var repaired = ThesisJson.Clone(opened.Document);
                 repaired.TemplatePath = ThesisProjectStore.Resolve(opened, repaired.TemplatePath)
                     ?? throw new InvalidDataException("请先选择论文模板。");
                 repaired.Content = TemplateOutlineBuilder.Rebuild(repaired.Content, repaired.TemplatePath);

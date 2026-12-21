@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliProfileExtractTests
 {
-    static void CliProfileExtractWritesTemplateProfileFromDocx()
+    [Fact(DisplayName = "CLI profile extract writes template profile from DOCX")]
+    public void CliProfileExtractWritesTemplateProfileFromDocx()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -39,7 +42,8 @@ internal static partial class Program
         AssertContains(profileJson, "\"sourceEvidence\"");
     }
 
-    static void CliProfileExtractSupportsWorkspaceWorkingDocument()
+    [Fact(DisplayName = "CLI profile extract supports workspace working document")]
+    public void CliProfileExtractSupportsWorkspaceWorkingDocument()
     {
         using var temp = new TempDirectory();
         var sourceDoc = Path.Combine(temp.Path, "source.docx");
@@ -60,7 +64,8 @@ internal static partial class Program
         AssertContains(File.ReadAllText(outputPath), "\"sourceType\":\"workspace\"");
     }
 
-    static void CliProfileExtractValidatesSourceAndOutputOptions()
+    [Fact(DisplayName = "CLI profile extract validates source and output options")]
+    public void CliProfileExtractValidatesSourceAndOutputOptions()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -83,7 +88,8 @@ internal static partial class Program
         AssertEqual(false, File.Exists(missingOutputParent));
     }
 
-    static void CliProfileExtractRefusesUnsafeOutputPaths()
+    [Fact(DisplayName = "CLI profile extract refuses unsafe output paths")]
+    public void CliProfileExtractRefusesUnsafeOutputPaths()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -108,7 +114,8 @@ internal static partial class Program
         }
     }
 
-    static void CliProfileExtractReturnsJsonErrorForNonDocxInput()
+    [Fact(DisplayName = "CLI profile extract returns JSON error for non-DOCX input")]
+    public void CliProfileExtractReturnsJsonErrorForNonDocxInput()
     {
         using var temp = new TempDirectory();
         var notDocx = Path.Combine(temp.Path, "not-docx.docx");
@@ -124,7 +131,8 @@ internal static partial class Program
         AssertEqual(false, File.Exists(outputPath));
     }
 
-    static void CliProfileExplainSummarizesRulesAndRisks()
+    [Fact(DisplayName = "CLI profile explain summarizes rules and risks")]
+    public void CliProfileExplainSummarizesRulesAndRisks()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -150,7 +158,8 @@ internal static partial class Program
             && risk.Severity == "warning"));
     }
 
-    static void CliProfileExplainSupportsWorkspaceProfile()
+    [Fact(DisplayName = "CLI profile explain supports workspace profile")]
+    public void CliProfileExplainSupportsWorkspaceProfile()
     {
         using var temp = new TempDirectory();
         var sourceDoc = Path.Combine(temp.Path, "source.docx");
@@ -190,7 +199,8 @@ internal static partial class Program
         AssertEqual("body", result.ProfileExplanation.RoleSummaries[0].Role);
     }
 
-    static void CliProfileExplainValidatesOptionsAndJson()
+    [Fact(DisplayName = "CLI profile explain validates options and JSON")]
+    public void CliProfileExplainValidatesOptionsAndJson()
     {
         using var temp = new TempDirectory();
         var malformedProfile = Path.Combine(temp.Path, "bad-profile.json");
@@ -206,7 +216,8 @@ internal static partial class Program
         AssertEqual(Path.GetFullPath(malformedProfile), malformed.Result.Diagnostics[0].Path);
     }
 
-    static void CliProfileDiffReportsStructuredChanges()
+    [Fact(DisplayName = "CLI profile diff reports structured changes")]
+    public void CliProfileDiffReportsStructuredChanges()
     {
         using var temp = new TempDirectory();
         var leftPath = Path.Combine(temp.Path, "left-profile.json");
@@ -283,7 +294,8 @@ internal static partial class Program
             && change.Path == "diagnostics.new_warning"));
     }
 
-    static void CliProfileDiffReturnsNoChangesForEquivalentProfiles()
+    [Fact(DisplayName = "CLI profile diff returns no changes for equivalent profiles")]
+    public void CliProfileDiffReturnsNoChangesForEquivalentProfiles()
     {
         using var temp = new TempDirectory();
         var leftPath = Path.Combine(temp.Path, "left-profile.json");
@@ -304,7 +316,8 @@ internal static partial class Program
         AssertEqual(0, result.ProfileDiff.Changes.Count);
     }
 
-    static void CliProfileDiffValidatesInputs()
+    [Fact(DisplayName = "CLI profile diff validates inputs")]
+    public void CliProfileDiffValidatesInputs()
     {
         using var temp = new TempDirectory();
         var malformedProfile = Path.Combine(temp.Path, "bad-profile.json");

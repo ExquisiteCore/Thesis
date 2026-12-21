@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliGenerateCommandTests
 {
-    static void CliGenerateCreatesThesisDocxFromContentAndFinalRules()
+    [Fact(DisplayName = "CLI generate creates thesis DOCX from content and final rules")]
+    public void CliGenerateCreatesThesisDocxFromContentAndFinalRules()
     {
         using var temp = new TempDirectory();
         var contentPath = Path.Combine(temp.Path, "content.json");
@@ -167,7 +170,8 @@ internal static partial class Program
         AssertEqual("nil", borders.Left!.Value);
     }
 
-    static void CliGenerateRefusesUnsafeOutputPaths()
+    [Fact(DisplayName = "CLI generate refuses unsafe output paths")]
+    public void CliGenerateRefusesUnsafeOutputPaths()
     {
         using var temp = new TempDirectory();
         var contentPath = Path.Combine(temp.Path, "content.json");
@@ -187,7 +191,8 @@ internal static partial class Program
         AssertEqual("generate_output_directory_missing", missingParent.Result.Diagnostics[0].Code);
     }
 
-    static void CliGenerateDoesNotDuplicateExistingNumberingAndCreatesTocField()
+    [Fact(DisplayName = "CLI generate does not duplicate existing numbering and creates TOC field")]
+    public void CliGenerateDoesNotDuplicateExistingNumberingAndCreatesTocField()
     {
         using var temp = new TempDirectory();
         var contentPath = Path.Combine(temp.Path, "content.json");

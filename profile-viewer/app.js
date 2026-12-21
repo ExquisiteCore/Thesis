@@ -353,6 +353,46 @@ function shortValue(value) {
   return text.length > 90 ? `${text.slice(0, 90)}...` : text;
 }
 
+function getValueByPath(root, path) {
+  if (!path || path === "$") {
+    return root;
+  }
+
+  const tokens = [];
+  const matcher = /([^.\[\]]+)|\[(\d+)\]/g;
+  let match;
+  while ((match = matcher.exec(path)) !== null) {
+    tokens.push(match[2] !== undefined ? Number(match[2]) : match[1]);
+  }
+
+  let current = root;
+  for (const token of tokens) {
+    if (current === null || current === undefined || typeof current !== "object") {
+      return undefined;
+    }
+    current = current[token];
+  }
+  return current;
+}
+
+function selectSearchPath(path) {
+  if (!state.profile) {
+    return;
+  }
+
+  const value = getValueByPath(state.profile, path);
+  const raw = $("#rawJson");
+  if (raw) {
+    raw.textContent = JSON.stringify({ path, value }, null, 2);
+  }
+  all(".search-result").forEach((button) => {
+    button.classList.toggle("active", button.dataset.path === path);
+  });
+  setText("#loadStatus", `已定位路径：${path}`);
+  const rawTab = $('[data-tab="raw"]');
+  rawTab?.click();
+}
+
 function escapeHtml(value) {
   return String(value)
     .replaceAll("&", "&amp;")
@@ -405,7 +445,19 @@ function setupUi() {
     if (!state.profile) {
       return;
     }
-    renderSearchResults(searchJson(state.profile, event.target.value));
+    const query = event.target.value;
+    if (!query.trim()) {
+      $("#rawJson").textContent = JSON.stringify(state.profile, null, 2);
+      setText("#loadStatus", "已载入");
+    }
+    renderSearchResults(searchJson(state.profile, query));
+  });
+
+  $("#searchResults")?.addEventListener("click", (event) => {
+    const button = event.target.closest?.(".search-result");
+    if (button?.dataset?.path) {
+      selectSearchPath(button.dataset.path);
+    }
   });
 
   all("[data-tab]").forEach((button) => {
@@ -423,6 +475,7 @@ globalThis.ProfileViewer = {
   formatTwips,
   getRoleRows,
   getTableRows,
+  getValueByPath,
   searchJson,
 };
 

@@ -17,7 +17,7 @@ public sealed partial class MainWindow
     private void LoadTemplateEditor()
     {
         editingRole = null;
-        editingDesign = viewModel.Design is null ? null : ThesisJson.Deserialize<TemplateDesign>(ThesisJson.Serialize(viewModel.Design));
+        editingDesign = viewModel.Design is null ? null : ThesisJson.Clone(viewModel.Design);
         if (editingDesign is not null)
             foreach (var role in editingDesign.Roles.Where(r => r.Name == r.Role)) role.Name = TemplateDesigner.RoleName(role.Role);
         DesignName.Text = editingDesign?.Name ?? "尚未导入模板";
@@ -129,7 +129,7 @@ public sealed partial class MainWindow
             var a = new TextBox { Header = "模板中的原文 / 占位符", Text = key }; var b = new TextBox { Header = "本篇论文的内容", Text = value };
             panel.Children.Add(a); panel.Children.Add(b); fields.Add((a, b));
         }
-        foreach (var key in new[] { "{{学校}}", "{{学号}}", "{{导师}}", "{{日期}}" }.Concat(viewModel.CoverFields.Keys).Distinct()) Row(key, viewModel.CoverFields.GetValueOrDefault(key, ""));
+        foreach (var key in DefaultCoverFieldKeys.Concat(viewModel.CoverFields.Keys).Distinct()) Row(key, viewModel.CoverFields.GetValueOrDefault(key, ""));
         var add = new Button { Content = "添加字段" }; add.Click += (_, _) => Row("", ""); panel.Children.Add(add);
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "封面字段", Content = new ScrollViewer { Content = panel, MaxHeight = 500 }, PrimaryButtonText = "保存", CloseButtonText = "取消" };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
@@ -143,10 +143,10 @@ public sealed partial class MainWindow
     private async void Requirements_Click(object sender, RoutedEventArgs e) => await RunAsync(async () =>
     {
         if (editingDesign is null) return;
-        var rules = ThesisJson.Deserialize<List<ContentRequirement>>(ThesisJson.Serialize(editingDesign.Requirements));
+        var rules = ThesisJson.Clone(editingDesign.Requirements);
         var list = new ComboBox { ItemsSource = rules, DisplayMemberPath = "Id", HorizontalAlignment = HorizontalAlignment.Stretch, Header = "已有要求" };
         var id = new TextBox { Header = "要求名称" };
-        var kind = new ComboBox { Header = "检查类型", ItemsSource = new[] { "sectionCharacters", "keywords", "journalReferences", "requiredText" }, SelectedIndex = 0 };
+        var kind = new ComboBox { Header = "检查类型", ItemsSource = RequirementKinds, SelectedIndex = 0 };
         var start = new TextBox { Header = "起始标题（精确匹配，可留空）" }; var end = new TextBox { Header = "结束标题（可留空）" };
         var min = new NumberBox { Header = "最少数量 / 字符数", Minimum = 0 }; var max = new NumberBox { Header = "最多数量（空为不限）", Minimum = 0 };
         var text = new TextBox { Header = "必须包含的文字（requiredText 使用）" }; var evidence = new TextBox { Header = "学校要求的依据", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };

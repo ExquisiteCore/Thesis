@@ -12,8 +12,13 @@ using Windows.System;
 
 namespace Thesis.Gui;
 
-public sealed partial class MainWindow : Window
+public sealed partial class MainWindow : Window, IDisposable
 {
+    private static readonly string[] RenderEngineDisplayNames = ["自动选择", "WPS", "Microsoft Word"];
+    private static readonly string[] RenderEngineValues = ["auto", "wps", "word"];
+    private static readonly string[] DefaultCoverFieldKeys = ["{{学校}}", "{{学号}}", "{{导师}}", "{{日期}}"];
+    private static readonly string[] RequirementKinds = ["sectionCharacters", "keywords", "journalReferences", "requiredText"];
+    private bool disposed;
 #if THESIS_UI_SMOKE
     private readonly WorkspaceViewModel viewModel = new(SmokeScenario.Directory);
 #else
@@ -44,6 +49,7 @@ public sealed partial class MainWindow : Window
         };
         viewModel.Edited += (_, _) => { saveTimer.Stop(); saveTimer.Start(); };
         AppWindow.Closing += Window_Closing;
+        Closed += (_, _) => Dispose();
         InitializeWorkbench();
         if (projectPath is not null)
         {
@@ -183,13 +189,13 @@ public sealed partial class MainWindow : Window
 
     private async void ConfigureRender_Click(object sender, RoutedEventArgs e) => await RunAsync(async () =>
     {
-        var engine = new ComboBox { Header = "排版软件", ItemsSource = new[] { "自动选择", "WPS", "Microsoft Word" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var engine = new ComboBox { Header = "排版软件", ItemsSource = RenderEngineDisplayNames, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var panel = new StackPanel { Spacing = 16 };
         panel.Children.Add(new TextBlock { Text = "使用本机 WPS 或 Word 更新目录、分页并导出 PDF。检查程序已经内置，无需配置 Python。日常快速预览不启动 Office。", TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(engine);
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "真实分页设置", Content = panel, PrimaryButtonText = "保存设置", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Primary };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
-            await viewModel.ConfigureRenderAsync(new LayoutRenderConfig { Engine = new[] { "auto", "wps", "word" }[engine.SelectedIndex] });
+            await viewModel.ConfigureRenderAsync(new LayoutRenderConfig { Engine = RenderEngineValues[engine.SelectedIndex] });
     });
 
     private async void OpenDocument_Click(object sender, RoutedEventArgs e) => await RunAsync(() => OpenPathAsync(viewModel.DocumentPath));
@@ -246,4 +252,18 @@ public sealed partial class MainWindow : Window
 
     private Task<ContentDialogResult> DialogAsync(string title, string message, string? primary) =>
         new ContentDialog { XamlRoot = Root.XamlRoot, Title = title, Content = message, PrimaryButtonText = primary ?? "", CloseButtonText = primary is null ? "知道了" : "取消", DefaultButton = ContentDialogButton.Close }.ShowAsync().AsTask();
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        saveTimer.Stop();
+        externalTimer?.Stop();
+        previewTimer?.Stop();
+        previewJob?.Cancel();
+        previewJob?.Dispose();
+        previewJob = null;
+        pdfPreview = null;
+        viewModel.Dispose();
+    }
 }

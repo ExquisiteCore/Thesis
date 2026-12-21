@@ -1,8 +1,8 @@
 using Thesis.Schema;
 
-namespace Thesis.Cli;
+namespace Thesis.Profile;
 
-internal static class ProfileDiffBuilder
+public static class ProfileDiffBuilder
 {
     public static ProfileDiff Build(TemplateProfile left, string leftPath, TemplateProfile right, string rightPath)
     {

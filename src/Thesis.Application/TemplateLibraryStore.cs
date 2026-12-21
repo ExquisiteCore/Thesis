@@ -40,7 +40,7 @@ public static class TemplateLibraryStore
         var target = Path.Combine(directory, design.Id);
         Directory.CreateDirectory(target);
         var source = MarkdownProjectFormat.CopyAsset(design.SourcePath, target);
-        var copy = ThesisJson.Deserialize<TemplateDesign>(ThesisJson.Serialize(design));
+        var copy = ThesisJson.Clone(design);
         copy.SourcePath = Path.GetRelativePath(target, source);
         var json = ThesisJson.Serialize(copy);
         var version = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(json))).ToLowerInvariant();

@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliRulesCommandTests
 {
-    static void CliInspectSupportsDirectDocxDocuments()
+    [Fact(DisplayName = "CLI inspect supports direct DOCX documents")]
+    public void CliInspectSupportsDirectDocxDocuments()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -16,7 +19,8 @@ internal static partial class Program
         AssertEqual(true, result.DocumentMap.Tables.Count > 0);
     }
 
-    static void CliInspectExtractsCommentsAndRequirementHints()
+    [Fact(DisplayName = "CLI inspect extracts comments and requirement hints")]
+    public void CliInspectExtractsCommentsAndRequirementHints()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "comments.docx");
@@ -36,7 +40,8 @@ internal static partial class Program
             && hint.Text.Contains("格式要求", StringComparison.Ordinal)));
     }
 
-    static void CliRulesMergeAppliesProjectRulesOverProfile()
+    [Fact(DisplayName = "CLI rules merge applies project rules over profile")]
+    public void CliRulesMergeAppliesProjectRulesOverProfile()
     {
         using var temp = new TempDirectory();
         var profilePath = Path.Combine(temp.Path, "profile.json");
@@ -135,7 +140,8 @@ internal static partial class Program
         AssertEqual(true, merged.Diagnostics.Any(diagnostic => diagnostic.Code == "ai_rule"));
     }
 
-    static void CliRulesMergeAppliesProjectPolicyOverrides()
+    [Fact(DisplayName = "CLI rules merge applies project policy overrides")]
+    public void CliRulesMergeAppliesProjectPolicyOverrides()
     {
         using var temp = new TempDirectory();
         var profilePath = Path.Combine(temp.Path, "profile.json");
@@ -232,7 +238,8 @@ internal static partial class Program
         AssertEqual("开题报告", merged.ZonePolicy.ForbiddenFrontMatterHeadings[0]);
     }
 
-    static void CliRulesMergeValidatesProjectRulesAndNormalizesNullContainers()
+    [Fact(DisplayName = "CLI rules merge validates project rules and normalizes null containers")]
+    public void CliRulesMergeValidatesProjectRulesAndNormalizesNullContainers()
     {
         using var temp = new TempDirectory();
         var profilePath = Path.Combine(temp.Path, "profile.json");

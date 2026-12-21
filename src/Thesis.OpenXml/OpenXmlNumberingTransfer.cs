@@ -38,7 +38,7 @@ internal static class OpenXmlNumberingTransfer
             if (cleanup is null) part.Numbering.Append(copy); else part.Numbering.InsertBefore(copy, cleanup);
         }
         if (target.StyleDefinitionsPart?.Styles is Styles targetStyles)
-            foreach (var style in targetStyles.Elements<Style>().Where(s => styles.Values.Contains(s.StyleId?.Value ?? ""))) Remap(style, map);
+            foreach (var style in targetStyles.Elements<Style>().Where(s => styles.ContainsValue(s.StyleId?.Value ?? ""))) Remap(style, map);
         part.Numbering.Save();
         return map;
     }
@@ -57,10 +57,9 @@ internal static class OpenXmlNumberingTransfer
             var targetPrefix = prefix;
             for (var suffix = 2; targetNamespaces.TryGetValue(targetPrefix, out var bound) && bound != uri; suffix++)
                 targetPrefix = prefix + suffix;
-            if (!targetNamespaces.ContainsKey(targetPrefix))
+            if (targetNamespaces.TryAdd(targetPrefix, uri))
             {
                 target.AddNamespaceDeclaration(targetPrefix, uri);
-                targetNamespaces.Add(targetPrefix, uri);
             }
             prefixes.Add(targetPrefix);
         }

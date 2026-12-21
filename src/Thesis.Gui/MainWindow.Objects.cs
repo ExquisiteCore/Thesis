@@ -130,7 +130,7 @@ public sealed partial class MainWindow
 
     private async Task EditObjectAsync(ThesisContentBlock original, bool insert)
     {
-        var block = ThesisJson.Deserialize<ThesisContentBlock>(ThesisJson.Serialize(original));
+        var block = ThesisJson.Clone(original);
         var panel = new StackPanel { Spacing = 14, MinWidth = 380 };
         var caption = new TextBox { Header = block.Type == "table" ? "表题" : "题注", Text = block.Caption ?? block.Table?.Caption ?? "", TextWrapping = TextWrapping.Wrap };
         TextBox? latex = null, alt = null; NumberBox? width = null;
@@ -215,33 +215,117 @@ public sealed partial class MainWindow
         catch (InvalidDataException ex) { return ObjectText(ex.Message); }
     }
 
-    private static FrameworkElement RenderMath(MathNode node, double size)
+    private static FrameworkElement RenderMath(MathNode node, double size, string? style = null)
     {
-        FrameworkElement Render(MathNode value) => RenderMath(value, size);
+        FrameworkElement Render(MathNode value, double? customSize = null, string? customStyle = null) =>
+            RenderMath(value, customSize ?? size, customStyle ?? style);
+
         switch (node)
         {
-            case MathText text: return new TextBlock { Text = text.Value, FontSize = size, FontFamily = new FontFamily("Cambria Math"), Foreground = Brush("ThesisInkBrush"), VerticalAlignment = VerticalAlignment.Center };
+            case MathText text:
+                var block = new TextBlock
+                {
+                    Text = text.Value,
+                    FontSize = size,
+                    FontFamily = new FontFamily("Cambria Math"),
+                    Foreground = Brush("ThesisInkBrush"),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                if (style == "bold") block.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
+                if (style == "italic") block.FontStyle = Windows.UI.Text.FontStyle.Italic;
+                return block;
+            case MathStyled styled:
+                return Render(styled.Content, customStyle: styled.Style);
             case MathSequence sequence:
                 var line = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-                foreach (var child in sequence.Children) line.Children.Add(Render(child)); return line;
+                foreach (var child in sequence.Children) line.Children.Add(Render(child));
+                return line;
             case MathFraction fraction:
                 var fractionPanel = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 2, 3, 2) };
-                var numerator = RenderMath(fraction.Numerator, size * .85); numerator.HorizontalAlignment = HorizontalAlignment.Center;
-                var denominator = RenderMath(fraction.Denominator, size * .85); denominator.HorizontalAlignment = HorizontalAlignment.Center;
-                fractionPanel.Children.Add(numerator); fractionPanel.Children.Add(new Border { Height = 1, Background = Brush("ThesisInkBrush"), Margin = new Thickness(0, 2, 0, 2) }); fractionPanel.Children.Add(denominator); return fractionPanel;
+                var numerator = Render(fraction.Numerator, size * .85); numerator.HorizontalAlignment = HorizontalAlignment.Center;
+                var denominator = Render(fraction.Denominator, size * .85); denominator.HorizontalAlignment = HorizontalAlignment.Center;
+                fractionPanel.Children.Add(numerator);
+                if (!fraction.NoBar) fractionPanel.Children.Add(new Border { Height = 1, Background = Brush("ThesisInkBrush"), Margin = new Thickness(0, 2, 0, 2) });
+                fractionPanel.Children.Add(denominator);
+                return fractionPanel;
             case MathRadical radical:
                 var root = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                if (radical.Degree is not null) root.Children.Add(RenderMath(radical.Degree, size * .6));
+                if (radical.Degree is not null) root.Children.Add(Render(radical.Degree, size * .6));
                 root.Children.Add(Render(new MathText("√")));
-                root.Children.Add(new Border { BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Brush("ThesisInkBrush"), Child = Render(radical.Value), Padding = new Thickness(1, 0, 2, 0) }); return root;
+                root.Children.Add(new Border { BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Brush("ThesisInkBrush"), Child = Render(radical.Value), Padding = new Thickness(1, 0, 2, 0) });
+                return root;
             case MathScript script:
                 var scripts = new StackPanel { Spacing = 0, VerticalAlignment = VerticalAlignment.Center };
-                if (script.Superscript is not null) scripts.Children.Add(RenderMath(script.Superscript, size * .65));
-                if (script.Subscript is not null) scripts.Children.Add(RenderMath(script.Subscript, size * .65));
+                if (script.Superscript is not null) scripts.Children.Add(Render(script.Superscript, size * .65));
+                if (script.Subscript is not null) scripts.Children.Add(Render(script.Subscript, size * .65));
                 var scriptLine = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
                 scriptLine.Children.Add(Render(script.Value));
                 scripts.Margin = new Thickness(0, script.Subscript is null ? -size * .45 : 0, 1, script.Superscript is null ? -size * .4 : 0);
-                scriptLine.Children.Add(scripts); return scriptLine;
+                scriptLine.Children.Add(scripts);
+                return scriptLine;
+            case MathDelimiter delimiter:
+                var delimited = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                if (delimiter.Open.Length > 0) delimited.Children.Add(Render(new MathText(delimiter.Open), size * 1.1));
+                delimited.Children.Add(Render(delimiter.Content));
+                if (delimiter.Close.Length > 0) delimited.Children.Add(Render(new MathText(delimiter.Close), size * 1.1));
+                return delimited;
+            case MathNary nary:
+                var naryLine = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
+                var opStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+                if (nary.Superscript is not null)
+                {
+                    var sup = Render(nary.Superscript, size * .6);
+                    sup.HorizontalAlignment = HorizontalAlignment.Center;
+                    opStack.Children.Add(sup);
+                }
+                var opText = Render(new MathText(nary.Operator), size * 1.2);
+                opText.HorizontalAlignment = HorizontalAlignment.Center;
+                opStack.Children.Add(opText);
+                if (nary.Subscript is not null)
+                {
+                    var sub = Render(nary.Subscript, size * .6);
+                    sub.HorizontalAlignment = HorizontalAlignment.Center;
+                    opStack.Children.Add(sub);
+                }
+                naryLine.Children.Add(opStack);
+                naryLine.Children.Add(Render(nary.Body));
+                return naryLine;
+            case MathAccent accent:
+                var accPanel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                var mark = Render(new MathText(accent.Accent), size * .7);
+                mark.HorizontalAlignment = HorizontalAlignment.Center;
+                accPanel.Children.Add(mark);
+                accPanel.Children.Add(Render(accent.Content));
+                return accPanel;
+            case MathBar bar:
+                return new Border
+                {
+                    BorderThickness = bar.Top ? new Thickness(0, 1, 0, 0) : new Thickness(0, 0, 0, 1),
+                    BorderBrush = Brush("ThesisInkBrush"),
+                    Padding = new Thickness(1, 1, 1, 1),
+                    Child = Render(bar.Content)
+                };
+            case MathMatrix matrix:
+                var grid = new Grid { ColumnSpacing = 10, RowSpacing = 4, VerticalAlignment = VerticalAlignment.Center };
+                var cols = Math.Max(1, matrix.Rows.Max(r => r.Count));
+                for (var r = 0; r < matrix.Rows.Count; r++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                for (var c = 0; c < cols; c++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                for (var r = 0; r < matrix.Rows.Count; r++)
+                {
+                    for (var c = 0; c < matrix.Rows[r].Count; c++)
+                    {
+                        var cell = Render(matrix.Rows[r][c], size * .9);
+                        cell.HorizontalAlignment = HorizontalAlignment.Center;
+                        Grid.SetRow(cell, r);
+                        Grid.SetColumn(cell, c);
+                        grid.Children.Add(cell);
+                    }
+                }
+                return grid;
+            case MathEquationArray array:
+                var arrPanel = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+                foreach (var row in array.Lines) arrPanel.Children.Add(Render(row, size * .95));
+                return arrPanel;
             default: return ObjectText("");
         }
     }

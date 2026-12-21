@@ -5,10 +5,9 @@ using Thesis.Application;
 using Thesis.Core;
 using Thesis.OpenXml;
 using Thesis.Schema;
-using UglyToad.PdfPig.Core;
-using UglyToad.PdfPig.Fonts.Standard14Fonts;
-using UglyToad.PdfPig.Writer;
 using Xunit;
+
+namespace Thesis.Tests;
 
 public sealed class WorkbenchFeatureTests : IDisposable
 {
@@ -185,7 +184,7 @@ public sealed class WorkbenchFeatureTests : IDisposable
         vm.Body = "原始正文"; await vm.SaveAsync();
         var original = ThesisProjectStore.Open(vm.ProjectPath!);
         ProjectHistoryStore.Checkpoint(original);
-        var snapshot = ProjectHistoryStore.List(original).First();
+        var snapshot = ProjectHistoryStore.List(original)[0];
         var oldDesignPath = ThesisProjectStore.Resolve(original, original.Document.TemplateDesignPath)!;
         var design = TemplateLibraryStore.Load(oldDesignPath);
         var originalSize = design.Roles.Single(r => r.Role == "body").Size;
@@ -245,50 +244,30 @@ public sealed class WorkbenchFeatureTests : IDisposable
         Assert.False(Directory.Exists(FilePath("rejected")));
     }
 
-    private LayoutFacts Audit((double X, double Y, string Text)[][] pages, PdfLayoutAudit.Manifest manifest)
+    [Fact]
+    public async Task ViewModelSetEditorBlocksSkipsNoOpAndCountsContentCharactersDirectly()
     {
-        using var writer = new PdfDocumentBuilder(); var font = writer.AddStandard14Font(Standard14Font.Helvetica);
-        foreach (var lines in pages)
-        {
-            var page = writer.AddPage(595, 842);
-            foreach (var line in lines) page.AddText(line.Text, 11, new PdfPoint(line.X, 842 - line.Y), font);
-        }
-        var path = FilePath(Guid.NewGuid() + ".pdf"); File.WriteAllBytes(path, writer.Build());
-        return PdfLayoutAudit.Analyze(path, manifest);
-    }
+        using var vm = new Thesis.Gui.ViewModels.WorkspaceViewModel(directory);
+        await vm.CreateAsync(FilePath("perf.json"), "性能测试");
+        await vm.SaveAsync();
+        Assert.False(vm.IsDirty);
 
-    [Fact]
-    public void ManagedPdfAuditAcceptsWpsNumberInDashPageFormat()
-    {
-        var result = Audit([[(72, 90, "Chapter one"), (72, 130, "Authored body"), (285, 800, "- 1 -")]],
-            new PdfLayoutAudit.Manifest { Headings = ["Chapter one"], PageFormats = new() { ["Chapter one"] = "numberInDash" } });
-        Assert.Empty(result.Errors);
-        Assert.Equal("1", result.TocPages["Chapter one"]);
-    }
-    [Fact]
-    public void ManagedPdfAuditUsesRenderedFooterAndIgnoresBottomTableNumbers()
-    {
-        var facts = Audit([[(70, 100, "Heading"), (70, 150, "Body"), (150, 730, "41"), (290, 810, "- 17 -")]], new() { Headings = ["Heading"] });
-        Assert.Empty(facts.Errors); Assert.Equal("17", facts.TocPages["Heading"]);
-    }
-    [Fact]
-    public void ManagedPdfAuditRejectsOrphansMissingLabelsAmbiguityAndOverflow()
-    {
-        Assert.Contains(Audit([[(70, 680, "Heading"), (290, 810, "1")]], new() { Headings = ["Heading"] }).Errors, e => e.Contains("no following body"));
-        Assert.Contains(Audit([[(70, 100, "Heading"), (70, 150, "Body")]], new() { Headings = ["Heading"] }).Errors, e => e.Contains("label is missing"));
-        Assert.Contains(Audit([[(70, 100, "Heading"), (290, 810, "1")], [(70, 100, "Heading"), (290, 810, "2")]], new() { Headings = ["Heading"] }).Errors, e => e.Contains("2 matches"));
-        Assert.Contains(Audit([[(590, 100, "Overflow")]], new()).Errors, e => e.Contains("outside"));
-    }
-    [Fact]
-    public void ManagedPdfAuditUsesSectionFormatsAndOfficeBookmarksForRepeatedHeadings()
-    {
-        var roman = Audit([[(70, 100, "Abstract"), (70, 150, "Body"), (290, 810, "I")], [(70, 100, "Abstract"), (70, 150, "Table"), (290, 810, "1")]], new() { Headings = ["Abstract"], PageFormats = new() { ["Abstract"] = "upperRoman" } });
-        Assert.Empty(roman.Errors); Assert.Equal("I", roman.TocPages["Abstract"]);
-        var host = Audit([[(70, 100, "Summary"), (70, 150, "Body"), (290, 810, "1")], [(70, 100, "Summary"), (70, 150, "Body"), (290, 810, "2")]], new()
+        var initialBlocks = new List<ThesisContentBlock>
         {
-            HeadingEntries = [new() { Key = "a", Text = "Summary" }, new() { Key = "b", Text = "Summary" }],
-            HostPages = new() { ["a"] = new() { PhysicalPage = 1 }, ["b"] = new() { PhysicalPage = 2 } }
-        });
-        Assert.Empty(host.Errors); Assert.Equal("2", host.TocPages["b"]);
+            new() { Text = "第一段", Runs = [new ThesisTextRun { Text = "第一段", Bold = true }] }
+        };
+        vm.SetEditorBlocks(initialBlocks);
+        Assert.True(vm.IsDirty);
+        await vm.SaveAsync();
+        Assert.False(vm.IsDirty);
+
+        // Identical structured blocks must not mark the project dirty.
+        vm.SetEditorBlocks([new() { Text = "第一段", Runs = [new ThesisTextRun { Text = "第一段", Bold = true }] }]);
+        Assert.False(vm.IsDirty);
+
+        // Formatting change must be detected without JSON round-tripping.
+        vm.SetEditorBlocks([new() { Text = "第一段", Runs = [new ThesisTextRun { Text = "第一段", Italic = true }] }]);
+        Assert.True(vm.IsDirty);
+        Assert.Equal("全文 9 字符", vm.TotalCharacters); // 性能测试(4) + 绪论(2) + 第一段(3)
     }
 }

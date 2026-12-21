@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliContentExtractTests
 {
-    static void CliContentExtractWritesThesisContentAndReport()
+    [Fact(DisplayName = "CLI content extract writes thesis content and report")]
+    public void CliContentExtractWritesThesisContentAndReport()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -75,7 +78,8 @@ internal static partial class Program
         AssertContains(reportJson, "\"tableCount\":1");
     }
 
-    static void CliContentExtractUsesCoverTitleBeforeSchoolName()
+    [Fact(DisplayName = "CLI content extract uses cover title before school name")]
+    public void CliContentExtractUsesCoverTitleBeforeSchoolName()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -112,7 +116,8 @@ internal static partial class Program
         AssertEqual("陶与柯", content.Author);
     }
 
-    static void CliContentExtractRefusesUnsafeOutputPaths()
+    [Fact(DisplayName = "CLI content extract refuses unsafe output paths")]
+    public void CliContentExtractRefusesUnsafeOutputPaths()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");

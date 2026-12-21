@@ -16,9 +16,9 @@ public static class ProjectChecks
         if (content.Chapters.Count == 0) result.Add(new("error", "尚无正文章节", "先创建章节或导入正文。"));
         foreach (var chapter in content.Chapters)
         {
-            if (new[] { chapter.Markdown }.Concat(chapter.Sections.Select(s => s.Markdown)).OfType<string>().Any(m =>
-                MarkdownSupport.Parse(m).Descendants<Markdig.Extensions.Mathematics.MathInline>().Any() || MarkdownSupport.Parse(m).Descendants<Markdig.Extensions.Mathematics.MathBlock>().Any()))
-                result.Add(new("warning", "LaTeX 公式以源码保留", "当前 Markdown 公式保留 $ / $$ 源码。需要 Word 原生公式时，请从 DOCX 导入公式片段后核对 PDF。", chapter.Id));
+            CheckEquations(chapter.Id, chapter.Markdown, chapter.Blocks, result);
+            foreach (var section in chapter.Sections)
+                CheckEquations(section.Id, section.Markdown, section.Blocks, result);
             if (string.IsNullOrWhiteSpace(chapter.Title)) result.Add(new("error", "章节标题为空", "请填写章节名称。", chapter.Id));
             if (!HasBody(chapter.Markdown, chapter.Paragraphs, chapter.Blocks, chapter.Tables) &&
                 !chapter.Sections.Any(section => HasBody(section.Markdown, section.Paragraphs, section.Blocks, section.Tables)))
@@ -91,4 +91,41 @@ public static class ProjectChecks
     private static bool HasTitlePlaceholder(string title) => title.Contains("**", StringComparison.Ordinal)
         || title.Contains("【举例】", StringComparison.Ordinal)
         || title.Contains("{{", StringComparison.Ordinal);
+
+    private static void CheckEquations(string nodeId, string? markdown, List<ThesisContentBlock> blocks, List<ProjectIssue> result)
+    {
+        var hasValidEquation = false;
+        void ValidateLatex(string source)
+        {
+            if (string.IsNullOrWhiteSpace(source)) return;
+            try
+            {
+                _ = LatexMath.Parse(source);
+                hasValidEquation = true;
+            }
+            catch (InvalidDataException ex)
+            {
+                result.Add(new("error", "LaTeX 公式语法错误", ex.Message, nodeId));
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(markdown))
+        {
+            var document = MarkdownSupport.Parse(markdown);
+            foreach (var inline in document.Descendants<Markdig.Extensions.Mathematics.MathInline>())
+                ValidateLatex(inline.Content.ToString());
+            foreach (var block in document.Descendants<Markdig.Extensions.Mathematics.MathBlock>())
+                ValidateLatex(block.Lines.ToString());
+        }
+
+        foreach (var block in blocks)
+        {
+            if (block.Type == "equation" && block.Latex is not null) ValidateLatex(block.Latex);
+        }
+
+        if (hasValidEquation)
+        {
+            result.Add(new("info", "包含 LaTeX 公式", "导出 DOCX 时将自动转换为 Word 原生 OMML 公式；复杂排版与字体请在最终 PDF 中核对。", nodeId));
+        }
+    }
 }

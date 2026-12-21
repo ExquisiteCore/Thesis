@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class TemplateProfileBuilderTests
 {
-    static void TemplateProfileBuilderReturnsTypedProfileWithSemanticRoles()
+    [Fact(DisplayName = "Template profile builder returns typed profile with semantic roles")]
+    public void TemplateProfileBuilderReturnsTypedProfileWithSemanticRoles()
     {
         var map = new DocumentMap
         {
@@ -56,7 +59,8 @@ internal static partial class Program
         AssertEqual(0, profile.NumberingPolicy.Instances.Count);
     }
 
-    static void TemplateProfileBuilderCopiesRoleFormatSamples()
+    [Fact(DisplayName = "Template profile builder copies role format samples")]
+    public void TemplateProfileBuilderCopiesRoleFormatSamples()
     {
         var map = new DocumentMap
         {
@@ -103,7 +107,8 @@ internal static partial class Program
         AssertEqual("黑体", role.Format.RunFormat.EastAsiaFont);
     }
 
-    static void TemplateProfileBuilderInfersRolePolicies()
+    [Fact(DisplayName = "Template profile builder infers role policies")]
+    public void TemplateProfileBuilderInfersRolePolicies()
     {
         var map = new DocumentMap
         {
@@ -152,7 +157,8 @@ internal static partial class Program
         AssertEqual("^摘要$", abstractPolicy.Match.TextPatterns[0]);
     }
 
-    static void TemplateProfileBuilderInfersDirectFormatRolesWithoutSemanticStyles()
+    [Fact(DisplayName = "Template profile builder infers direct format roles without semantic styles")]
+    public void TemplateProfileBuilderInfersDirectFormatRolesWithoutSemanticStyles()
     {
         var map = new DocumentMap
         {
@@ -314,7 +320,8 @@ internal static partial class Program
             && diagnostic.Evidence.Any(evidence => evidence == "style:2")));
     }
 
-    static void TemplateProfileBuilderInfersExpandedSemanticRoles()
+    [Fact(DisplayName = "Template profile builder infers expanded semantic roles")]
+    public void TemplateProfileBuilderInfersExpandedSemanticRoles()
     {
         var map = new DocumentMap
         {
@@ -391,7 +398,8 @@ internal static partial class Program
         AssertEqual("18", figureCaption.Format.RunFormat!.FontSizeHalfPoints);
     }
 
-    static void TemplateProfileBuilderClustersParagraphFormats()
+    [Fact(DisplayName = "Template profile builder clusters paragraph formats")]
+    public void TemplateProfileBuilderClustersParagraphFormats()
     {
         var map = new DocumentMap
         {
@@ -498,7 +506,8 @@ internal static partial class Program
         AssertContains(json, "\"roleHint\":\"body\"");
     }
 
-    static void TemplateProfileBuilderGroupsMultipleTableArchetypes()
+    [Fact(DisplayName = "Template profile builder groups multiple table archetypes")]
+    public void TemplateProfileBuilderGroupsMultipleTableArchetypes()
     {
         var map = new DocumentMap
         {
@@ -593,7 +602,8 @@ internal static partial class Program
         AssertEqual("single", grid.Format.Borders.InsideVertical!.Value);
     }
 
-    static void TemplateProfileBuilderCopiesTableFormatSamples()
+    [Fact(DisplayName = "Template profile builder copies table format samples")]
+    public void TemplateProfileBuilderCopiesTableFormatSamples()
     {
         var map = new DocumentMap
         {
@@ -699,7 +709,8 @@ internal static partial class Program
         AssertEqual("宋体", format.FirstCellParagraphFormat.RunFormat.EastAsiaFont);
     }
 
-    static void TemplateProfileBuilderInfersThreeLineTableArchetype()
+    [Fact(DisplayName = "Template profile builder infers three-line table archetype")]
+    public void TemplateProfileBuilderInfersThreeLineTableArchetype()
     {
         var map = new DocumentMap
         {
@@ -737,7 +748,8 @@ internal static partial class Program
         AssertEqual("single", archetype.Format!.Borders!.Top!.Value);
     }
 
-    static void TemplateProfileBuilderReportsWeakProfileDiagnostics()
+    [Fact(DisplayName = "Template profile builder reports weak profile diagnostics")]
+    public void TemplateProfileBuilderReportsWeakProfileDiagnostics()
     {
         var map = new DocumentMap
         {
@@ -758,7 +770,8 @@ internal static partial class Program
         AssertEqual(true, profile.Diagnostics.Any(diagnostic => diagnostic.Code == "profile_table_missing"));
     }
 
-    static void TemplateProfileBuilderExtractsStructuralPackageAndZonePolicies()
+    [Fact(DisplayName = "Template profile builder extracts structural package and zone policies")]
+    public void TemplateProfileBuilderExtractsStructuralPackageAndZonePolicies()
     {
         var map = new DocumentMap
         {

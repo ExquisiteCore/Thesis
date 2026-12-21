@@ -15,7 +15,7 @@ internal static class OpenXmlStyleTransfer
         foreach (var style in from.Elements<Style>().Where(s => s.StyleId is not null))
         {
             var candidate = prefix + style.StyleId;
-            while (to.Styles.Elements<Style>().Any(s => s.StyleId?.Value == candidate) || map.Values.Contains(candidate)) candidate += "_";
+            while (to.Styles.Elements<Style>().Any(s => s.StyleId?.Value == candidate) || map.ContainsValue(candidate)) candidate += "_";
             map[style.StyleId!.Value!] = candidate;
         }
         foreach (var style in from.Elements<Style>().Where(s => s.StyleId is not null))

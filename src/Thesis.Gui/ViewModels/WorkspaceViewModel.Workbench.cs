@@ -18,7 +18,7 @@ public sealed partial class WorkspaceViewModel
     public string KeywordsEnglish { get => string.Join("; ", opened?.Document.Content.KeywordsEn ?? []); set { if (!CanEdit || opened is null || KeywordsEnglish == value) return; opened.Document.Content.KeywordsEn = value.Split(['；', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(); Changed(); } }
     public string? TemplatePath => opened is null ? null : ThesisProjectStore.Resolve(opened, opened.Document.TemplatePath);
     public Dictionary<string, string> CoverFields => opened?.Document.CoverFields ?? [];
-    public string TotalCharacters => opened is null ? "0 字" : $"全文 {MarkdownProjectFormat.Serialize(opened.Document.Content).Count(c => !char.IsWhiteSpace(c)):N0} 字符";
+    public string TotalCharacters => opened is null ? "0 字" : $"全文 {ContentEditing.CountNonWhitespaceCharacters(opened.Document.Content):N0} 字符";
 
     public WorkspaceViewModel(string? userDataDirectory = null)
     {
@@ -61,7 +61,7 @@ public sealed partial class WorkspaceViewModel
         if (content.Chapters.Count != 1 || content.Chapters[0] is not { Title: "绪论", Markdown: null, Sections.Count: 0, Paragraphs.Count: 0, Blocks.Count: 0, Tables.Count: 0 })
             return false;
 
-        var empty = ThesisJson.Deserialize<ThesisContent>(ThesisJson.Serialize(content));
+        var empty = ThesisJson.Clone(content);
         empty.Chapters.Clear();
         opened.Document.Content = TemplateOutlineBuilder.Rebuild(empty, design.SourcePath);
         Status = $"已从模板识别出 {opened.Document.Content.Chapters.Count} 个正文一级标题；大纲可继续编辑。";
@@ -97,18 +97,18 @@ public sealed partial class WorkspaceViewModel
     public async Task ExportPackageAsync(string path)
     {
         if (opened is null) return;
-        await SaveAsync(); var project = opened with { Document = ThesisJson.Deserialize<ThesisProject>(ThesisJson.Serialize(opened.Document)) };
+        await SaveAsync(); var project = opened with { Document = ThesisJson.Clone(opened.Document) };
         await Task.Run(() => ProjectPackage.Export(project, path)); Status = "项目包已导出，包含正文、模板与素材。";
     }
-    public ThesisContent SnapshotContent() => opened is null ? new() : ThesisJson.Deserialize<ThesisContent>(ThesisJson.Serialize(opened.Document.Content));
+    public ThesisContent SnapshotContent() => opened is null ? new() : ThesisJson.Clone(opened.Document.Content);
     public async Task<DocumentPreview> PreviewAsync(CancellationToken token, bool currentSection = false)
     {
         var content = SnapshotContent();
-        var design = Design is null ? null : ThesisJson.Deserialize<TemplateDesign>(ThesisJson.Serialize(Design));
+        var design = Design is null ? null : ThesisJson.Clone(Design);
         if (currentSection && Selected is { ReadOnly: false, Kind: "chapter" or "section" } item)
             content = new() { Title = item.ReadTitle(), AssetDirectory = content.AssetDirectory, Chapters = [new() { Title = item.ReadTitle(), Markdown = item.ReadBody() }] };
         var chaptersOnly = currentSection && Selected is { Kind: "chapter" or "section" };
-        return await Task.Run(() => DocumentPreviewService.Content(content, design, token, chaptersOnly), token);
+        return await Task.Run(() => DocumentPreviewService.Content(content, design, chaptersOnly, token), token);
     }
     public void RefreshHistory()
     {
@@ -162,7 +162,7 @@ public sealed partial class WorkspaceViewModel
         IsBusy = true;
         try
         {
-            var snapshot = opened with { Document = ThesisJson.Deserialize<ThesisProject>(ThesisJson.Serialize(opened.Document)) };
+            var snapshot = opened with { Document = ThesisJson.Clone(opened.Document) };
             var issues = await Task.Run(() => ProjectChecks.Check(snapshot));
             Issues.Clear(); foreach (var issue in issues) Issues.Add(issue);
             Status = issues.Count == 0 ? "内容预检通过。正式交付仍需检查导出 PDF。" : $"预检发现 {issues.Count} 项，点击条目可定位内容。";

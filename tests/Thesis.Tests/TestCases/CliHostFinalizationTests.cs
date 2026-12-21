@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliHostFinalizationTests
 {
-    static void CliFinalizeApplyValidatesSourceOptions()
+    [Fact(DisplayName = "CLI finalize apply validates source options")]
+    public void CliFinalizeApplyValidatesSourceOptions()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -27,7 +30,8 @@ internal static partial class Program
         AssertEqual("finalize_output_missing", unsafeDirect.Result.Diagnostics[0].Code);
     }
 
-    static void CliFinalizeApplyReportsUnavailableComHost()
+    [Fact(DisplayName = "CLI finalize apply reports unavailable COM host")]
+    public void CliFinalizeApplyReportsUnavailableComHost()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -53,7 +57,8 @@ internal static partial class Program
         AssertEqual(null, result.HostApplication);
     }
 
-    static void CliFinalizeApplyRemovesCopiedOutputWhenComHostFails()
+    [Fact(DisplayName = "CLI finalize apply removes copied output when COM host fails")]
+    public void CliFinalizeApplyRemovesCopiedOutputWhenComHostFails()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -81,7 +86,8 @@ internal static partial class Program
         AssertEqual(false, File.Exists(output));
     }
 
-    static void CliFinalizeApplyWorkspaceRespectsSessionLock()
+    [Fact(DisplayName = "CLI finalize apply workspace respects session lock")]
+    public void CliFinalizeApplyWorkspaceRespectsSessionLock()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -107,7 +113,8 @@ internal static partial class Program
         AssertEqual(null, result.HostApplication);
     }
 
-    static void CliValidateHostLayoutReportsUnavailableComHost()
+    [Fact(DisplayName = "CLI validate host layout reports unavailable COM host")]
+    public void CliValidateHostLayoutReportsUnavailableComHost()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);

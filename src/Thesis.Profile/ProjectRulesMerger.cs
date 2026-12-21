@@ -26,7 +26,7 @@ public static class ProjectRulesMerger
 
     private static TemplateProfile Clone(TemplateProfile profile)
     {
-        return ThesisJson.Deserialize<TemplateProfile>(ThesisJson.Serialize(profile));
+        return ThesisJson.Clone(profile);
     }
 
     private static void ApplyRoleAliases(TemplateProfile profile, ProjectRules rules)

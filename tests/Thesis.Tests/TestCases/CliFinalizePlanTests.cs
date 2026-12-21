@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliFinalizePlanTests
 {
-    static void CliFinalizePlanReportsHostApplicationStepsForFields()
+    [Fact(DisplayName = "CLI finalize plan reports host application steps for fields")]
+    public void CliFinalizePlanReportsHostApplicationStepsForFields()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -26,7 +29,8 @@ internal static partial class Program
         AssertContains(output, "\"capability\":\"hostApplication\"");
     }
 
-    static void CliFinalizePlanDistinguishesGenericFieldsFromToc()
+    [Fact(DisplayName = "CLI finalize plan distinguishes generic fields from TOC")]
+    public void CliFinalizePlanDistinguishesGenericFieldsFromToc()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "date-field.docx");
@@ -47,7 +51,8 @@ internal static partial class Program
         AssertEqual(false, result.FinalizationPlan.Steps.Any(step => step.Id == "updateTableOfContents"));
     }
 
-    static void CliFinalizePlanIsQuietForCleanDocuments()
+    [Fact(DisplayName = "CLI finalize plan is quiet for clean documents")]
+    public void CliFinalizePlanIsQuietForCleanDocuments()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "clean.docx");

@@ -5,8 +5,14 @@ using DocumentFormat.OpenXml.Wordprocessing;
 
 namespace Thesis.OpenXml;
 
-public static class DocumentIntegrityAudit
+public static partial class DocumentIntegrityAudit
 {
+    [GeneratedRegex(@"^\s*HYPERLINK\b", RegexOptions.IgnoreCase)]
+    private static partial Regex HyperlinkInstructionPattern();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespacePattern();
+
     public static List<string> Check(string path)
     {
         using var doc = WordprocessingDocument.Open(path, false);
@@ -59,9 +65,10 @@ public static class DocumentIntegrityAudit
             }
             if (element is FieldCode code && fields.Count > 0) fields.Peek().Append(code.Text);
             var authored = element switch { Text t => t.Text, DocumentFormat.OpenXml.Math.Text m => m.Text, _ => null };
-            if (authored is not null && fields.All(instruction => Regex.IsMatch(instruction.ToString(), @"^\s*HYPERLINK\b", RegexOptions.IgnoreCase))
-                && element.Ancestors<SimpleField>().All(f => Regex.IsMatch(f.Instruction?.Value ?? "", @"^\s*HYPERLINK\b", RegexOptions.IgnoreCase))) text.Append(authored);
+            if (authored is not null && fields.All(instruction => HyperlinkInstructionPattern().IsMatch(instruction.ToString()))
+                && element.Ancestors<SimpleField>().All(f => HyperlinkInstructionPattern().IsMatch(f.Instruction?.Value ?? "")))
+                text.Append(authored);
         }
-        return Regex.Replace(text.ToString().Normalize(), @"\s+", "");
+        return WhitespacePattern().Replace(text.ToString().Normalize(), "");
     }
 }

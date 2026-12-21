@@ -1,8 +1,8 @@
 using Thesis.Schema;
 
-namespace Thesis.Cli;
+namespace Thesis.Application;
 
-internal static class FinalizationPlanBuilder
+public static class FinalizationPlanBuilder
 {
     public static FinalizationPlan Build(DocumentMap map)
     {

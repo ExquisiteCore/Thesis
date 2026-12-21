@@ -87,7 +87,7 @@ public static class TemplateDesigner
             }
             if (role.Confirmed) plan.PendingReviews.RemoveAll(r => r.StartsWith("Confirm template format for role '" + role.Role + "':", StringComparison.Ordinal));
         }
-        plan.Requirements = ThesisJson.Deserialize<List<ContentRequirement>>(ThesisJson.Serialize(design.Requirements));
+        plan.Requirements = ThesisJson.Clone(design.Requirements);
     }
 
     public static void Validate(TemplateDesign design)

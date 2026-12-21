@@ -7,4 +7,7 @@
     <ProjectReference Include="..\Thesis.Profile\Thesis.Profile.csproj" />
     <ProjectReference Include="..\Thesis.Schema\Thesis.Schema.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Thesis.Tests" />
+  </ItemGroup>
 </Project>

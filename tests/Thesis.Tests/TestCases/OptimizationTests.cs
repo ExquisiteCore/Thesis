@@ -5,9 +5,12 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class OptimizationTests
 {
-    static void StructuredContentWritesFormattedRunsAndRetainsLatexSource()
+    [Fact(DisplayName = "Structured content writes formatted runs and retains LaTeX source")]
+    public void StructuredContentWritesFormattedRunsAndRetainsLatexSource()
     {
         using var temp = new TempDirectory();
         var output = Path.Combine(temp.Path, "structured.docx");
@@ -43,7 +46,8 @@ internal static partial class Program
         AssertEqual("E = mc^2", content.Chapters[0].Blocks[1].Latex);
     }
 
-    static void OutputTransactionKeepsExistingFileWhenStagingIsIncomplete()
+    [Fact(DisplayName = "Output transaction keeps existing file when staging is incomplete")]
+    public void OutputTransactionKeepsExistingFileWhenStagingIsIncomplete()
     {
         using var temp = new TempDirectory();
         var output = Path.Combine(temp.Path, "output.bin");
@@ -57,7 +61,8 @@ internal static partial class Program
         AssertEqual("old", File.ReadAllText(output));
     }
 
-    static void TemplatePreflightRejectsChangedFingerprint()
+    [Fact(DisplayName = "Template preflight rejects changed fingerprint")]
+    public void TemplatePreflightRejectsChangedFingerprint()
     {
         using var temp = new TempDirectory();
         var template = Path.Combine(temp.Path, "template.docx");
@@ -72,7 +77,8 @@ internal static partial class Program
         catch (InvalidDataException ex) { AssertContains(ex.Message, "fingerprint changed"); }
     }
 
-    static void OrderedContentRoundtripPreservesMixedBlocksAndRelativeAssets()
+    [Fact(DisplayName = "Ordered content roundtrip preserves mixed blocks and relative assets")]
+    public void OrderedContentRoundtripPreservesMixedBlocksAndRelativeAssets()
     {
         using var temp = new TempDirectory();
         var source = Path.Combine(temp.Path, "source.docx");
@@ -131,7 +137,8 @@ internal static partial class Program
         AssertEqual(1, RunCli(["generate", "--content", contentPath, "--rules", rulesPath, "--out", Path.Combine(temp.Path, "changed.docx")]).ExitCode);
     }
 
-    static void LegacyChapterBlocksRetainSeparatelySuppliedSections()
+    [Fact(DisplayName = "Legacy chapter blocks retain separately supplied sections")]
+    public void LegacyChapterBlocksRetainSeparatelySuppliedSections()
     {
         using var temp = new TempDirectory();
         var output = Path.Combine(temp.Path, "legacy.docx");
@@ -144,7 +151,8 @@ internal static partial class Program
         AssertEqual("second", paragraphs[first + 2]);
     }
 
-    static void TemplatePreflightValidatesCoverageAndUniqueAnchors()
+    [Fact(DisplayName = "Template preflight validates coverage and unique anchors")]
+    public void TemplatePreflightValidatesCoverageAndUniqueAnchors()
     {
         using var temp = new TempDirectory();
         var doc = Path.Combine(temp.Path, "source.docx");
@@ -164,7 +172,8 @@ internal static partial class Program
         catch (ArgumentException ex) { AssertContains(ex.Message, "exactly one"); }
     }
 
-    static void FinalizeHostFailurePreservesPreviousDeliverable()
+    [Fact(DisplayName = "Finalize host failure preserves previous deliverable")]
+    public void FinalizeHostFailurePreservesPreviousDeliverable()
     {
         using var temp = new TempDirectory();
         var source = Path.Combine(temp.Path, "source.docx");
@@ -177,7 +186,8 @@ internal static partial class Program
         AssertBytesEqual(bytes, File.ReadAllBytes(source));
     }
 
-    static void OutputTransactionRollsBackAnEarlierPromotion()
+    [Fact(DisplayName = "Output transaction rolls back an earlier promotion")]
+    public void OutputTransactionRollsBackAnEarlierPromotion()
     {
         using var temp = new TempDirectory();
         var first = Path.Combine(temp.Path, "first.txt");
@@ -195,7 +205,8 @@ internal static partial class Program
         AssertEqual(true, Directory.Exists(second));
     }
 
-    static void ApplyTemplateReportFailurePreservesDeliverable()
+    [Fact(DisplayName = "Apply template report failure preserves deliverable")]
+    public void ApplyTemplateReportFailurePreservesDeliverable()
     {
         using var temp = new TempDirectory();
         var source = Path.Combine(temp.Path, "source.docx");
@@ -210,7 +221,8 @@ internal static partial class Program
         AssertEqual("old deliverable", File.ReadAllText(output));
     }
 
-    static void ContentExtractionSkipsInstitutionOnUnlabelledCover()
+    [Fact(DisplayName = "Content extraction skips institution on unlabelled cover")]
+    public void ContentExtractionSkipsInstitutionOnUnlabelledCover()
     {
         using var temp = new TempDirectory();
         var source = Path.Combine(temp.Path, "source.docx");
@@ -226,7 +238,8 @@ internal static partial class Program
         AssertEqual("基于数据仓库的风险分析系统", ThesisJson.Deserialize<ThesisContent>(File.ReadAllText(content)).Title);
     }
 
-    static void StructureAuditRespectsCoverAndBodySectionWidths()
+    [Fact(DisplayName = "Structure audit respects cover and body section widths")]
+    public void StructureAuditRespectsCoverAndBodySectionWidths()
     {
         using var temp = new TempDirectory();
         var doc = Path.Combine(temp.Path, "sections.docx");
@@ -249,7 +262,8 @@ internal static partial class Program
         AssertEqual(true, report.StructuralErrors.Any(e => e.Contains("exceeds section")));
     }
 
-    static void UnsupportedNativeReferencesAreReportedBeforeGeneration()
+    [Fact(DisplayName = "Unsupported native references are reported before generation")]
+    public void UnsupportedNativeReferencesAreReportedBeforeGeneration()
     {
         using var temp = new TempDirectory();
         var source = Path.Combine(temp.Path, "source.docx");

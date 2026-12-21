@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class JsonSerializationTests
 {
-    static void JsonRoundtripUsesCamelCaseAndEnumStrings()
+    [Fact(DisplayName = "JSON roundtrip uses camelCase and enum strings")]
+    public void JsonRoundtripUsesCamelCaseAndEnumStrings()
     {
         var request = new OperationRequest
         {
@@ -35,7 +38,8 @@ internal static partial class Program
         AssertEqual(false, roundtrip.Options.TrackChanges);
     }
 
-    static void TemplateProfileRulesSerializeAsCamelCaseJson()
+    [Fact(DisplayName = "Template profile rules serialize as camelCase JSON")]
+    public void TemplateProfileRulesSerializeAsCamelCaseJson()
     {
         var profile = new TemplateProfile
         {
@@ -112,7 +116,8 @@ internal static partial class Program
         AssertEqual(360, roundtrip.RolePolicies[0].Match.Format!.FirstLineIndentTwips!.Min);
     }
 
-    static void FinalAuditModelsSerializeAsCamelCaseJson()
+    [Fact(DisplayName = "Final audit models serialize as camelCase JSON")]
+    public void FinalAuditModelsSerializeAsCamelCaseJson()
     {
         var result = new CliResult
         {

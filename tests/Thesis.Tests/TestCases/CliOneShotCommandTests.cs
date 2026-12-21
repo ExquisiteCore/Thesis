@@ -1,8 +1,11 @@
 using Thesis.OpenXml;
 
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliOneShotCommandTests
 {
-    static void CliApplyRunsRequestAndExportsDocxWithoutManualSession()
+    [Fact(DisplayName = "CLI apply runs request and exports DOCX without manual session")]
+    public void CliApplyRunsRequestAndExportsDocxWithoutManualSession()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -40,7 +43,8 @@ internal static partial class Program
         AssertEqual("新的中文摘要", OpenXmlDocumentInspector.Inspect(output).Paragraphs[0].Text);
     }
 
-    static void CliApplyValidatesOptionsAndDoesNotOverwriteSource()
+    [Fact(DisplayName = "CLI apply validates options and does not overwrite source")]
+    public void CliApplyValidatesOptionsAndDoesNotOverwriteSource()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -60,7 +64,8 @@ internal static partial class Program
         AssertEqual("中文摘要", OpenXmlDocumentInspector.Inspect(docx).Paragraphs[0].Text);
     }
 
-    static void CliValidateSupportsDirectDocAndProfile()
+    [Fact(DisplayName = "CLI validate supports direct doc and profile")]
+    public void CliValidateSupportsDirectDocAndProfile()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -79,7 +84,8 @@ internal static partial class Program
         AssertEqual(true, result.Validation.CheckedTables > 0);
     }
 
-    static void CliDirectCommandsRejectInvalidProfileShape()
+    [Fact(DisplayName = "CLI direct commands reject invalid profile shape")]
+    public void CliDirectCommandsRejectInvalidProfileShape()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -114,7 +120,8 @@ internal static partial class Program
         AssertEqual("profile_invalid", apply.Result.Diagnostics[0].Code);
     }
 
-    static void CliProfileExtractReturnsExplanationSummary()
+    [Fact(DisplayName = "CLI profile extract returns explanation summary")]
+    public void CliProfileExtractReturnsExplanationSummary()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");

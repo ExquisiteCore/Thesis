@@ -12,6 +12,7 @@ public static class OfficeWorkerHost
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Office COM requires Windows.");
         var request = ThesisJson.DeserializeStrict<OfficeWorkerRequest>(File.ReadAllText(requestPath));
+        var lockWait = TimeSpan.FromSeconds(Math.Clamp(request.TimeoutSeconds, 10, 600));
         HostApplicationReport? report = null;
         Exception? failure = null;
         var thread = new Thread(() =>
@@ -22,9 +23,9 @@ public static class OfficeWorkerHost
                 var entered = false;
                 try
                 {
-                    try { entered = lease.WaitOne(TimeSpan.FromMinutes(2)); }
+                    try { entered = lease.WaitOne(lockWait); }
                     catch (AbandonedMutexException) { entered = true; }
-                    if (!entered) throw new IOException("Office automation is busy; retry after the current job finishes.");
+                    if (!entered) throw new IOException($"Office automation is busy (waited {(int)lockWait.TotalSeconds}s); retry after the current job finishes.");
                     report = new WpsComAutomationHost().FinalizeDocument(request.Document, request.Options);
                 }
                 finally { if (entered) lease.ReleaseMutex(); }

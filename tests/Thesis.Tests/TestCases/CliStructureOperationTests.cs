@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliStructureOperationTests
 {
-    static void CliRunExecuteInsertsDeletesAndMovesParagraphs()
+    [Fact(DisplayName = "CLI run execute inserts deletes and moves paragraphs")]
+    public void CliRunExecuteInsertsDeletesAndMovesParagraphs()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -69,7 +72,8 @@ internal static partial class Program
         AssertEqual(false, map.Paragraphs.Any(paragraph => paragraph.Text == "列表项"));
     }
 
-    static void CliRunDryRunPreviewsInsertParagraphWithoutChangingDocx()
+    [Fact(DisplayName = "CLI run dry-run previews insert paragraph without changing DOCX")]
+    public void CliRunDryRunPreviewsInsertParagraphWithoutChangingDocx()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -106,7 +110,8 @@ internal static partial class Program
         AssertBytesEqual(before, File.ReadAllBytes(context.Paths.WorkingDocument));
     }
 
-    static void CliRunExecuteAppliesParagraphFormatOperations()
+    [Fact(DisplayName = "CLI run execute applies paragraph format operations")]
+    public void CliRunExecuteAppliesParagraphFormatOperations()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -172,7 +177,8 @@ internal static partial class Program
         AssertEqual("28", map.Paragraphs[1].Runs[0].FontSizeHalfPoints);
     }
 
-    static void CliRunExecuteClearsDirectFormattingAndSetsPageBreakBefore()
+    [Fact(DisplayName = "CLI run execute clears direct formatting and sets page break before")]
+    public void CliRunExecuteClearsDirectFormattingAndSetsPageBreakBefore()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedFormatMatchDocxWorkspace(temp.Path);
@@ -221,7 +227,8 @@ internal static partial class Program
         AssertEqual(true, paragraphs[1].ParagraphProperties?.PageBreakBefore is not null);
     }
 
-    static void CliRunExecuteInsertsAndDeletesTableRows()
+    [Fact(DisplayName = "CLI run execute inserts and deletes table rows")]
+    public void CliRunExecuteInsertsAndDeletesTableRows()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -273,7 +280,8 @@ internal static partial class Program
         AssertEqual(false, table.TextPreview.Contains("A1", StringComparison.Ordinal));
     }
 
-    static void CliRunExecuteInsertsImageParagraph()
+    [Fact(DisplayName = "CLI run execute inserts image paragraph")]
+    public void CliRunExecuteInsertsImageParagraph()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -321,7 +329,8 @@ internal static partial class Program
         AssertEqual("center", map.Paragraphs[1].Format.Alignment);
     }
 
-    static void CliRunExecuteAddsPageBreakBookmarkAndFootnote()
+    [Fact(DisplayName = "CLI run execute adds page break bookmark and footnote")]
+    public void CliRunExecuteAddsPageBreakBookmarkAndFootnote()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -380,7 +389,8 @@ internal static partial class Program
             note.InnerText.Contains("脚注内容", StringComparison.Ordinal)));
     }
 
-    static void CliRunExecuteAppliesThesisDocumentOperations()
+    [Fact(DisplayName = "CLI run execute applies thesis document operations")]
+    public void CliRunExecuteAppliesThesisDocumentOperations()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -442,7 +452,8 @@ internal static partial class Program
         AssertEqual(true, map.Paragraphs.Any(paragraph => paragraph.Text == "[1] "));
     }
 
-    static void CliRunExecuteInsertsAndDeletesTableColumns()
+    [Fact(DisplayName = "CLI run execute inserts and deletes table columns")]
+    public void CliRunExecuteInsertsAndDeletesTableColumns()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -503,7 +514,8 @@ internal static partial class Program
         AssertEqual(false, table.TextPreview.Contains("B2", StringComparison.Ordinal));
     }
 
-    static void CliRunRejectsInvalidStructureOperations()
+    [Fact(DisplayName = "CLI run rejects invalid structure operations")]
+    public void CliRunRejectsInvalidStructureOperations()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -562,7 +574,8 @@ internal static partial class Program
         AssertBytesEqual(before, File.ReadAllBytes(context.Paths.WorkingDocument));
     }
 
-    static void CliRunRejectsDeletingOnlyTableRow()
+    [Fact(DisplayName = "CLI run rejects deleting only table row")]
+    public void CliRunRejectsDeletingOnlyTableRow()
     {
         using var temp = new TempDirectory();
         var sourceDoc = Path.Combine(temp.Path, "source.docx");

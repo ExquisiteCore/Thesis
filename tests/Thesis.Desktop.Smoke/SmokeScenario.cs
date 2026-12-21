@@ -210,14 +210,18 @@ public sealed partial class MainWindow
             await CaptureSmokeAsync(directory, "new-project-create-error");
             throw new InvalidOperationException("新建项目回调失败。", creationError);
         }
-        var completed = await Task.WhenAny(pending, Task.Delay(TimeSpan.FromSeconds(45)));
-        if (completed != pending)
+        ContentDialogResult dialogResult;
+        try
+        {
+            dialogResult = await pending.WaitAsync(TimeSpan.FromSeconds(45));
+        }
+        catch (TimeoutException)
         {
             await CaptureSmokeAsync(directory, "new-project-create-timeout");
             var validation = (InfoBar)dialog.FindName("ValidationMessage");
             throw new TimeoutException($"新建操作超时。状态：{viewModel.Status}；忙碌：{viewModel.IsBusy}；校验：{validation.Message}");
         }
-        require(await pending == ContentDialogResult.Primary && File.Exists(path), "新建窗口通过创建按钮生成项目");
+        require(dialogResult == ContentDialogResult.Primary && File.Exists(path), "新建窗口通过创建按钮生成项目");
         require(viewModel.Outline.Any(item => item.Kind == "chapter" && item.ReadTitle() == "第1章 绪论")
             && viewModel.Outline.Any(item => item.Kind == "section" && item.ReadTitle() == "1.1 研究背景"), "所选模板正文标题同步为可编辑大纲");
     }

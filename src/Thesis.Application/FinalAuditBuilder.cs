@@ -1,6 +1,6 @@
 using Thesis.Schema;
 
-namespace Thesis.Cli;
+namespace Thesis.Application;
 
 public sealed class FinalAuditInputs
 {

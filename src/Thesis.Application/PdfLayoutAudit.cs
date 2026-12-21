@@ -7,24 +7,37 @@ using UglyToad.PdfPig.Outline;
 
 namespace Thesis.Application;
 
-/// <summary>Managed equivalent of the legacy PDF audit. Reads rendered glyph positions, never edits a PDF.</summary>
-public static class PdfLayoutAudit
+/// <summary>Built-in .NET PDF layout auditor. Reads rendered glyph positions and page labels; never edits a PDF.</summary>
+public static partial class PdfLayoutAudit
 {
-    public sealed class Manifest
-    {
-        public List<string> Headings { get; set; } = [];
-        public List<HeadingEntry> HeadingEntries { get; set; } = [];
-        public Dictionary<string, string> PageFormats { get; set; } = [];
-        public Dictionary<string, HostBookmarkPage>? HostPages { get; set; }
-    }
-    public sealed class HeadingEntry { public string Key { get; set; } = ""; public string Text { get; set; } = ""; }
     private sealed record Line(string Text, double Left, double Top, double Right, double Bottom);
     private sealed record PageInfo(List<Line> Lines, List<string> Labels, double Height);
-    private static readonly Regex Footer = new(@"^[-—–·\s]*((?:[0-9]\s*)+|(?:[IVXLCDMivxlcdm]\s*)+)[-—–·\s]*$", RegexOptions.Compiled);
-    private static string Compact(string text) => Regex.Replace(text.Normalize(NormalizationForm.FormKC), @"\s+", "");
-    private static string Key(string text) => Regex.Replace(Compact(text), @"^(?:第[一二三四五六七八九十百0-9]+[章节]|[0-9]+(?:\.[0-9]+)*[.、]?)", "");
 
-    public static LayoutFacts Analyze(string path, Manifest manifest, CancellationToken cancellationToken = default)
+    [GeneratedRegex(@"^[-—–·\s]*((?:[0-9]\s*)+|(?:[IVXLCDMivxlcdm]\s*)+)[-—–·\s]*$")]
+    private static partial Regex FooterPattern();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespacePattern();
+
+    [GeneratedRegex(@"^(?:第[一二三四五六七八九十百0-9]+[章节]|[0-9]+(?:\.[0-9]+)*[.、]?)")]
+    private static partial Regex HeadingPrefixPattern();
+
+    [GeneratedRegex(@"[.．·]{3,}\s*(?:[0-9]+|[IVXLCDMivxlcdm]+)\s*$")]
+    private static partial Regex TocLeaderPattern();
+
+    [GeneratedRegex("^[0-9]+$")]
+    private static partial Regex DecimalLabelPattern();
+
+    [GeneratedRegex("^[IVXLCDM]+$")]
+    private static partial Regex UpperRomanLabelPattern();
+
+    [GeneratedRegex("^[ivxlcdm]+$")]
+    private static partial Regex LowerRomanLabelPattern();
+
+    private static string Compact(string text) => WhitespacePattern().Replace(text.Normalize(NormalizationForm.FormKC), "");
+    private static string Key(string text) => HeadingPrefixPattern().Replace(Compact(text), "");
+
+    public static LayoutFacts Analyze(string path, LayoutManifest manifest, CancellationToken cancellationToken = default)
     {
         using var pdf = PdfDocument.Open(path);
         var result = new LayoutFacts { PageCount = pdf.NumberOfPages };
@@ -33,9 +46,9 @@ public static class PdfLayoutAudit
         {
             cancellationToken.ThrowIfCancellationRequested();
             var lines = Lines(page);
-            var numeric = lines.Where(l => l.Top > page.Height * .85 && Footer.IsMatch(l.Text)).ToArray();
+            var numeric = lines.Where(l => l.Top > page.Height * .85 && FooterPattern().IsMatch(l.Text)).ToArray();
             var lowest = numeric.Select(l => l.Top).DefaultIfEmpty(0).Max();
-            var labels = numeric.Where(l => l.Top >= lowest - 3).Select(l => Compact(Footer.Match(l.Text).Groups[1].Value)).ToList();
+            var labels = numeric.Where(l => l.Top >= lowest - 3).Select(l => Compact(FooterPattern().Match(l.Text).Groups[1].Value)).ToList();
             pages.Add(new(lines, labels, page.Height));
             foreach (var l in lines.Where(l => l.Left < -1 || l.Top < -1 || l.Right > page.Width + 1 || l.Bottom > page.Height + 1))
                 result.Errors.Add($"Page {page.Number}: text extends outside the page: {l.Text[..Math.Min(60, l.Text.Length)]}");
@@ -59,15 +72,17 @@ public static class PdfLayoutAudit
         }
         if (pdf.TryGetBookmarks(out var bookmarks)) Visit(bookmarks.Roots);
         var toc = pages.Select((p, i) => (p, i)).Where(x => x.p.Lines.Any(l => Compact(l.Text).ToLowerInvariant() is "目录" or "contents" or "tableofcontents")
-            || x.p.Lines.Count(l => Regex.IsMatch(l.Text, @"[.．·]{3,}\s*(?:[0-9]+|[IVXLCDMivxlcdm]+)\s*$")) >= 2).Select(x => x.i).ToHashSet();
-        var entries = manifest.HeadingEntries.Count > 0 ? manifest.HeadingEntries : manifest.Headings.Select(h => new HeadingEntry { Key = h, Text = h }).ToList();
+            || x.p.Lines.Count(l => TocLeaderPattern().IsMatch(l.Text)) >= 2).Select(x => x.i).ToHashSet();
+        var entries = manifest.HeadingEntries.Count > 0 ? manifest.HeadingEntries : manifest.Headings.Select(h => new LayoutHeadingEntry { Key = h, Text = h }).ToList();
         var headingKeys = entries.Select(e => Compact(e.Text)).ToHashSet();
         if (entries.Count != headingKeys.Count && (manifest.HostPages?.Count ?? 0) == 0) result.Errors.Add("Repeated heading text requires distinct headings for TOC page-cache verification.");
         foreach (var entry in entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var key = Compact(entry.Text); var format = manifest.PageFormats.GetValueOrDefault(entry.Key, "decimal");
-            var matches = new HashSet<int>(); var positions = new Dictionary<int, Line>();
+            var key = Compact(entry.Text);
+            var format = manifest.PageFormats.GetValueOrDefault(entry.Key, "decimal");
+            var matches = new HashSet<int>();
+            var positions = new Dictionary<int, Line>();
             for (var index = 0; index < pages.Count; index++)
             {
                 if (toc.Contains(index)) continue;
@@ -97,24 +112,32 @@ public static class PdfLayoutAudit
             if (matches.Count != 1) { result.Errors.Add($"Heading must resolve to one rendered page: {entry.Text} ({matches.Count} matches)"); continue; }
             var pageIndex = matches.Single();
             if (pageIndex < 0 || pageIndex >= pages.Count) { result.Errors.Add("PDF bookmark points outside the document: " + entry.Text); continue; }
-            var matched = pages[pageIndex]; var valid = Labels(matched.Labels, format);
+            var matched = pages[pageIndex];
+            var valid = Labels(matched.Labels, format);
             if (valid.Count != 1) result.Errors.Add($"Heading page label is missing or ambiguous: {entry.Text}, PDF page {pageIndex + 1}");
             else result.TocPages[entry.Key] = valid[0];
             if (positions.TryGetValue(pageIndex, out var box) && box.Bottom > matched.Height * .6
-                && !matched.Lines.Any(l => l.Top >= box.Bottom - 1 && l.Bottom < matched.Height * .94 && !headingKeys.Contains(Compact(l.Text)) && !Footer.IsMatch(l.Text)))
+                && !matched.Lines.Any(l => l.Top >= box.Bottom - 1 && l.Bottom < matched.Height * .94 && !headingKeys.Contains(Compact(l.Text)) && !FooterPattern().IsMatch(l.Text)))
                 result.Errors.Add($"Heading has no following body content on PDF page {pageIndex + 1}: {entry.Text}");
         }
         result.Errors = result.Errors.Distinct().Order().ToList();
-        result.ReviewItems = ["Review table continuations, repeated table headers and caption placement in the exported PDF.",
+        result.ReviewItems =
+        [
+            "Review table continuations, repeated table headers and caption placement in the exported PDF.",
             "Review font substitution, formula layout, cover alignment and page balance visually.",
-            "This report checks rendered pages and TOC labels; scholarly content and references need separate review."];
+            "This report checks rendered pages and TOC labels; scholarly content and references need separate review."
+        ];
         return result;
     }
+
     private static List<string> Labels(List<string> values, string format)
     {
-        var pattern = format is "decimal" or "numberInDash" ? "^[0-9]+$" : format == "upperRoman" ? "^[IVXLCDM]+$" : "^[ivxlcdm]+$";
-        return values.Where(v => Regex.IsMatch(v, pattern)).ToList();
+        var regex = format is "decimal" or "numberInDash"
+            ? DecimalLabelPattern()
+            : format == "upperRoman" ? UpperRomanLabelPattern() : LowerRomanLabelPattern();
+        return values.Where(v => regex.IsMatch(v)).ToList();
     }
+
     private static List<Line> Lines(Page page)
     {
         var groups = new List<List<Letter>>();
@@ -131,11 +154,13 @@ public static class PdfLayoutAudit
             void Flush()
             {
                 if (segment.Count == 0) return;
-                var text = new StringBuilder(); Letter? prior = null;
+                var text = new StringBuilder();
+                Letter? prior = null;
                 foreach (var glyph in segment)
                 {
                     if (prior is not null && glyph.BoundingBox.Left - prior.BoundingBox.Right > Math.Max(1, glyph.FontSize * .2)) text.Append(' ');
-                    text.Append(glyph.Value); prior = glyph;
+                    text.Append(glyph.Value);
+                    prior = glyph;
                 }
                 var value = text.ToString().Trim();
                 if (value.Length > 0) lines.Add(new(value, segment.Min(l => l.BoundingBox.Left), page.Height - segment.Max(l => l.BoundingBox.Top), segment.Max(l => l.BoundingBox.Right), page.Height - segment.Min(l => l.BoundingBox.Bottom)));

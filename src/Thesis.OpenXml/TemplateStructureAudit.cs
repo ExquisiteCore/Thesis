@@ -36,7 +36,7 @@ public static class TemplateStructureAudit
             if (usable <= 0 || ((long?)size?.Height?.Value ?? 16838) - (margin?.Top?.Value ?? 0) - (margin?.Bottom?.Value ?? 0) <= 0)
                 report.StructuralErrors.Add("Section margins leave no usable page area.");
             // A cover may intentionally use zero margins. Widths are checked against their own section.
-            foreach (var table in pending.SelectMany(b => b is Table t ? new[] { t } : b.Descendants<Table>()).Where(t => t.Ancestors<Table>().Count() == 0))
+            foreach (var table in pending.SelectMany(b => b is Table t ? new[] { t } : b.Descendants<Table>()).Where(t => !t.Ancestors<Table>().Any()))
             {
                 var width = table.GetFirstChild<TableGrid>()?.Elements<GridColumn>().Sum(c => long.TryParse(c.Width?.Value, out var value) ? value : 0) ?? 0;
                 if (width > usable + 20) report.StructuralErrors.Add($"Table grid width {width} exceeds section content width {usable}.");

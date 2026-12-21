@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliMissingOperationTests
 {
-    static void CliRunSupportsRunTextTargetForSetRunFormat()
+    [Fact(DisplayName = "CLI run supports runText target for setRunFormat")]
+    public void CliRunSupportsRunTextTargetForSetRunFormat()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -35,7 +38,8 @@ internal static partial class Program
         AssertEqual("30", map.Paragraphs[0].Runs[0].FontSizeHalfPoints);
     }
 
-    static void CliRunExecutesTextLevelOperations()
+    [Fact(DisplayName = "CLI run executes text-level operations")]
+    public void CliRunExecutesTextLevelOperations()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -96,7 +100,8 @@ internal static partial class Program
         AssertEqual("第1章 绪论与背景", map.Paragraphs[1].Text);
     }
 
-    static void CliRunTextOperationsRefuseParagraphsWithFields()
+    [Fact(DisplayName = "CLI run text operations refuse paragraphs with fields")]
+    public void CliRunTextOperationsRefuseParagraphsWithFields()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -136,7 +141,8 @@ internal static partial class Program
         AssertEqual("paragraph_structure_unsupported", result.Operations[0].Reason);
     }
 
-    static void CliRunExecutesTableStructureOperations()
+    [Fact(DisplayName = "CLI run executes table structure operations")]
+    public void CliRunExecutesTableStructureOperations()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -196,7 +202,8 @@ internal static partial class Program
         AssertContains(map.Tables[0].TextPreview, "C2");
     }
 
-    static void CliRunExecutesFieldAndCleanupOperations()
+    [Fact(DisplayName = "CLI run executes field and cleanup operations")]
+    public void CliRunExecutesFieldAndCleanupOperations()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -270,7 +277,8 @@ internal static partial class Program
         AssertEqual("第二章", chapterTexts[1]);
     }
 
-    static void CliRunCleanupOperationsAreIdempotent()
+    [Fact(DisplayName = "CLI run cleanup operations are idempotent")]
+    public void CliRunCleanupOperationsAreIdempotent()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -321,7 +329,8 @@ internal static partial class Program
         AssertEqual("正文，已清理文本", map.Paragraphs[0].Text);
     }
 
-    static void CliRunExecutesReferenceOperations()
+    [Fact(DisplayName = "CLI run executes reference operations")]
+    public void CliRunExecutesReferenceOperations()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -370,7 +379,8 @@ internal static partial class Program
         AssertEqual(420, reference.Format.FirstLineIndentTwips);
     }
 
-    static void CliRunInsertReferenceItemRenumbersOnlyReferenceBlock()
+    [Fact(DisplayName = "CLI run insert reference item renumbers only reference block")]
+    public void CliRunInsertReferenceItemRenumbersOnlyReferenceBlock()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");

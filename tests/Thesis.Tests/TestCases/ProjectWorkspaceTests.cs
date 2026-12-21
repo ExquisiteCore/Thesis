@@ -9,6 +9,8 @@ using Thesis.OpenXml;
 using Thesis.Schema;
 using Xunit;
 
+namespace Thesis.Tests;
+
 public sealed class ProjectWorkspaceTests : IDisposable
 {
     private readonly string directory = Path.Combine(Path.GetTempPath(), "thesis-project-tests-" + Guid.NewGuid().ToString("N"));

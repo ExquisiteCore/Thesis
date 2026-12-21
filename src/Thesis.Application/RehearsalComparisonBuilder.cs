@@ -2,11 +2,47 @@ using System.Text.RegularExpressions;
 using Thesis.Core;
 using Thesis.Schema;
 
-namespace Thesis.Cli;
+namespace Thesis.Application;
 
-internal static class RehearsalComparisonBuilder
+public static partial class RehearsalComparisonBuilder
 {
     private const int MaxReportedContentGaps = 20;
+
+    [GeneratedRegex(@"^第[一二三四五六七八九十百千万零〇两0-9Xx]+章(?:\s+\S.*)?$", RegexOptions.CultureInvariant)]
+    private static partial Regex LikelyChapterHeadingPattern();
+
+    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex WhitespacePattern();
+
+    [GeneratedRegex(@"\bTOC(?:\s+\\[A-Za-z]+(?:\s+""[^""]*"")?)*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TocFieldInstructionPattern();
+
+    [GeneratedRegex(@"\b(?:REF|PAGEREF|NOTEREF)\s+\S+(?:\s+\\[A-Za-z]+|\s+\\\*\s*[A-Za-z]+|\s+MERGEFORMAT)*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RefFieldInstructionPattern();
+
+    [GeneratedRegex(@"\.{3,}", RegexOptions.CultureInvariant)]
+    private static partial Regex EllipsisLeaderPattern();
+
+    [GeneratedRegex(@"^(?:摘要|中文摘要|Abstract|目录|Contents|参考文献|References|Bibliography|致谢|谢辞|Acknowledgements|Acknowledgments|附录.+|Appendix.+)(?:[IVXLCDM]+|\d+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SpecialTocEntryPattern();
+
+    [GeneratedRegex(@"^第[一二三四五六七八九十百千万零〇两0-9Xx]+章\s+\S.+?\d+\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex ChapterTocEntryPattern();
+
+    [GeneratedRegex(@"^\d{1,2}[\.．]\d{1,2}(?:[\.．]\d{1,2})?\s+\S.+?\d+\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex NumberedTocEntryPattern();
+
+    [GeneratedRegex(@"^(?:第[一二三四五六七八九十百千万零〇两0-9Xx]+章\s+\S.*|\d{1,2}\.\d{1,2}(?:\.\d{1,2})?\s+\S.*)$", RegexOptions.CultureInvariant)]
+    private static partial Regex LikelyHeadingPattern();
+
+    [GeneratedRegex(@"^\s*(?<prefix>(?:第[一二三四五六七八九十百千万零〇两0-9Xx]+章)|(?:\d{1,2}[\.．]\d{1,2}(?:[\.．]\d{1,2})?))\s+\k<prefix>(?=\s)", RegexOptions.CultureInvariant)]
+    private static partial Regex DuplicateHeadingPrefixPattern();
+
+    [GeneratedRegex(@"[\s\t]*(?:\.|．|…){2,}\s*\d+\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex TocLeaderTrailingPagePattern();
+
+    [GeneratedRegex(@"^(?<prefix>(?:第[一二三四五六七八九十百千万零〇两0-9Xx]+章)|(?:\d{1,2}[\.．]\d{1,2}(?:[\.．]\d{1,2})?))\s+(?<title>.+?)(?<page>\d+)\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex TrailingDigitHeadingPattern();
 
     public static RehearsalComparisonReport Build(
         DocumentMap candidate,
@@ -247,10 +283,7 @@ internal static class RehearsalComparisonBuilder
 
     private static bool IsLikelyChapterHeading(string text)
     {
-        return Regex.IsMatch(
-            text.Trim(),
-            @"^第[一二三四五六七八九十百千万零〇两0-9Xx]+章(?:\s+\S.*)?$",
-            RegexOptions.CultureInvariant);
+        return LikelyChapterHeadingPattern().IsMatch(text.Trim());
     }
 
     private static void AddGap(RehearsalComparisonReport report, RehearsalContentGap gap)
@@ -359,7 +392,7 @@ internal static class RehearsalComparisonBuilder
     private static string NormalizeContentText(string text)
     {
         var withoutFields = RemoveWordFieldInstructions(text);
-        return Regex.Replace(withoutFields.Trim(), @"\s+", "", RegexOptions.CultureInvariant)
+        return WhitespacePattern().Replace(withoutFields.Trim(), "")
             .Replace("，", ",", StringComparison.Ordinal)
             .Replace("。", ".", StringComparison.Ordinal)
             .Replace("；", ";", StringComparison.Ordinal)
@@ -371,17 +404,8 @@ internal static class RehearsalComparisonBuilder
 
     private static string RemoveWordFieldInstructions(string text)
     {
-        var withoutToc = Regex.Replace(
-            text,
-            @"\bTOC(?:\s+\\[A-Za-z]+(?:\s+""[^""]*"")?)*",
-            "",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-        return Regex.Replace(
-            withoutToc,
-            @"\b(?:REF|PAGEREF|NOTEREF)\s+\S+(?:\s+\\[A-Za-z]+|\s+\\\*\s*[A-Za-z]+|\s+MERGEFORMAT)*",
-            "",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var withoutToc = TocFieldInstructionPattern().Replace(text, "");
+        return RefFieldInstructionPattern().Replace(withoutToc, "");
     }
 
     private static bool IsLikelyTocEntry(string text)
@@ -391,39 +415,30 @@ internal static class RehearsalComparisonBuilder
             || withoutFields.Contains('\t')
             || withoutFields.Contains("……", StringComparison.Ordinal)
             || withoutFields.Contains("......", StringComparison.Ordinal)
-            || Regex.IsMatch(withoutFields, @"\.{3,}", RegexOptions.CultureInvariant))
+            || EllipsisLeaderPattern().IsMatch(withoutFields))
         {
             return true;
         }
 
-        var compact = Regex.Replace(withoutFields, @"\s+", "", RegexOptions.CultureInvariant);
+        var compact = WhitespacePattern().Replace(withoutFields, "");
         return IsSpecialTocEntry(compact) || IsNumberedHeadingTocEntry(withoutFields);
     }
 
     private static bool IsSpecialTocEntry(string compactText)
     {
-        return Regex.IsMatch(
-            compactText,
-            @"^(?:摘要|中文摘要|Abstract|目录|Contents|参考文献|References|Bibliography|致谢|谢辞|Acknowledgements|Acknowledgments|附录.+|Appendix.+)(?:[IVXLCDM]+|\d+)$",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return SpecialTocEntryPattern().IsMatch(compactText);
     }
 
     private static bool IsNumberedHeadingTocEntry(string text)
     {
         var trimmed = text.Trim();
-        return Regex.IsMatch(
-                trimmed,
-                @"^第[一二三四五六七八九十百千万零〇两0-9Xx]+章\s+\S.+?\d+\s*$",
-                RegexOptions.CultureInvariant)
-            || Regex.IsMatch(
-                trimmed,
-                @"^\d{1,2}[\.．]\d{1,2}(?:[\.．]\d{1,2})?\s+\S.+?\d+\s*$",
-                RegexOptions.CultureInvariant);
+        return ChapterTocEntryPattern().IsMatch(trimmed)
+            || NumberedTocEntryPattern().IsMatch(trimmed);
     }
 
     private static string PreviewText(string text)
     {
-        var normalized = Regex.Replace(RemoveWordFieldInstructions(text).Trim(), @"\s+", " ", RegexOptions.CultureInvariant);
+        var normalized = WhitespacePattern().Replace(RemoveWordFieldInstructions(text).Trim(), " ");
         return normalized.Length <= 120 ? normalized : normalized[..120];
     }
 
@@ -462,10 +477,7 @@ internal static class RehearsalComparisonBuilder
             || ThesisTextHeuristics.IsDirectHeading1(paragraph)
             || ThesisTextHeuristics.IsDirectHeading2(paragraph)
             || ThesisTextHeuristics.IsDirectHeading3(paragraph)
-            || Regex.IsMatch(
-                text,
-                @"^(?:第[一二三四五六七八九十百千万零〇两0-9Xx]+章\s+\S.*|\d{1,2}\.\d{1,2}(?:\.\d{1,2})?\s+\S.*)$",
-                RegexOptions.CultureInvariant);
+            || LikelyHeadingPattern().IsMatch(text);
     }
 
     private static bool IsTemplateInstructionHeading(string heading)
@@ -480,7 +492,7 @@ internal static class RehearsalComparisonBuilder
         normalized = CollapseDuplicateHeadingPrefix(normalized);
         normalized = RemoveTocTrailingPageNumber(normalized);
 
-        return Regex.Replace(normalized, @"\s+", "", RegexOptions.CultureInvariant)
+        return WhitespacePattern().Replace(normalized, "")
             .Replace("：", ":", StringComparison.Ordinal)
             .Replace("．", ".", StringComparison.Ordinal)
             .Trim();
@@ -510,11 +522,7 @@ internal static class RehearsalComparisonBuilder
         var normalized = text.Trim();
         while (true)
         {
-            var collapsed = Regex.Replace(
-                normalized,
-                @"^\s*(?<prefix>(?:第[一二三四五六七八九十百千万零〇两0-9Xx]+章)|(?:\d{1,2}[\.．]\d{1,2}(?:[\.．]\d{1,2})?))\s+\k<prefix>(?=\s)",
-                "${prefix}",
-                RegexOptions.CultureInvariant);
+            var collapsed = DuplicateHeadingPrefixPattern().Replace(normalized, "${prefix}");
             if (string.Equals(collapsed, normalized, StringComparison.Ordinal))
             {
                 return normalized;
@@ -526,16 +534,7 @@ internal static class RehearsalComparisonBuilder
 
     private static string RemoveTocTrailingPageNumber(string text)
     {
-        var normalized = Regex.Replace(
-            text.Trim(),
-            @"[\s\t]*(?:\.|．|…){2,}\s*\d+\s*$",
-            "",
-            RegexOptions.CultureInvariant);
-
-        return Regex.Replace(
-            normalized,
-            @"^(?<prefix>(?:第[一二三四五六七八九十百千万零〇两0-9Xx]+章)|(?:\d{1,2}[\.．]\d{1,2}(?:[\.．]\d{1,2})?))\s+(?<title>.+?)(?<page>\d+)\s*$",
-            "${prefix} ${title}",
-            RegexOptions.CultureInvariant).Trim();
+        var normalized = TocLeaderTrailingPagePattern().Replace(text.Trim(), "");
+        return TrailingDigitHeadingPattern().Replace(normalized, "${prefix} ${title}").Trim();
     }
 }

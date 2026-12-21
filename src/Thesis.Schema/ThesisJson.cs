@@ -5,7 +5,8 @@ namespace Thesis.Schema;
 
 public static class ThesisJson
 {
-    public static JsonSerializerOptions Options { get; } = CreateOptions();
+    public static JsonSerializerOptions Options { get; } = CreateOptions(strict: false);
+    private static JsonSerializerOptions StrictOptions { get; } = CreateOptions(strict: true);
 
     public static string Serialize<T>(T value)
     {
@@ -20,17 +21,28 @@ public static class ThesisJson
 
     public static T DeserializeStrict<T>(string json)
     {
-        var strict = new JsonSerializerOptions(Options) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
-        return JsonSerializer.Deserialize<T>(json, strict) ?? throw new JsonException($"Expected a {typeof(T).Name} object.");
+        return JsonSerializer.Deserialize<T>(json, StrictOptions)
+            ?? throw new JsonException($"Expected a {typeof(T).Name} object.");
     }
 
-    private static JsonSerializerOptions CreateOptions()
+    public static T Clone<T>(T value)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(value, Options);
+        return JsonSerializer.Deserialize<T>(bytes, Options)
+            ?? throw new JsonException($"Unable to clone {typeof(T).Name}.");
+    }
+
+    private static JsonSerializerOptions CreateOptions(bool strict)
     {
         var options = new JsonSerializerOptions
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             PropertyNameCaseInsensitive = true
         };
+        if (strict)
+        {
+            options.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
+        }
         options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
         return options;
     }

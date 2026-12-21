@@ -51,7 +51,7 @@ internal static class TemplatePlanCommand
         var output = options.Path("--out");
         var plan = ThesisJson.DeserializeStrict<TemplateApplicationPlan>(File.ReadAllText(planPath));
         // Inspect resolves image paths on a copy; bind keeps the reusable plan's relative paths.
-        var checkable = ThesisJson.Deserialize<TemplateApplicationPlan>(ThesisJson.Serialize(plan));
+        var checkable = ThesisJson.Clone(plan);
         foreach (var block in checkable.Blocks)
             if (block.ImagePath is not null) block.ImagePath = Path.GetFullPath(block.ImagePath, Path.GetDirectoryName(planPath)!);
         var (resolved, report) = TemplatePlanPreflight.Check(source, template, checkable, rejectUnsupported: false);

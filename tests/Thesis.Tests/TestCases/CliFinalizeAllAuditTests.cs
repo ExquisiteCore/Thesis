@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliFinalizeAllAuditTests
 {
-    static void FinalAuditBuilderBlocksOnValidationDiagnostics()
+    [Fact(DisplayName = "Final audit builder blocks on validation diagnostics")]
+    public void FinalAuditBuilderBlocksOnValidationDiagnostics()
     {
         var validation = new ValidationReport
         {
@@ -33,7 +36,8 @@ internal static partial class Program
         AssertEqual(true, audit.RepairPlan.Items.Any(item => item.IssueId == "profile_role_mismatch"));
     }
 
-    static void FinalAuditBuilderBlocksOnRehearsalContentGaps()
+    [Fact(DisplayName = "Final audit builder blocks on rehearsal content gaps")]
+    public void FinalAuditBuilderBlocksOnRehearsalContentGaps()
     {
         var rehearsal = new RehearsalComparisonReport
         {
@@ -74,7 +78,8 @@ internal static partial class Program
             && item.TargetArtifact == "content.json"));
     }
 
-    static void FinalAuditBuilderBlocksOnRehearsalDiagnostics()
+    [Fact(DisplayName = "Final audit builder blocks on rehearsal diagnostics")]
+    public void FinalAuditBuilderBlocksOnRehearsalDiagnostics()
     {
         var rehearsal = new RehearsalComparisonReport
         {
@@ -115,7 +120,8 @@ internal static partial class Program
         AssertEqual(true, audit.RepairPlan.Items.Any(item => item.IssueId == "table_count_gap"));
     }
 
-    static void FinalAuditBuilderMarksNoReferenceAsReducedConfidence()
+    [Fact(DisplayName = "Final audit builder marks no reference as reduced confidence")]
+    public void FinalAuditBuilderMarksNoReferenceAsReducedConfidence()
     {
         var audit = FinalAuditBuilder.Build(new FinalAuditInputs
         {
@@ -138,7 +144,8 @@ internal static partial class Program
             && !item.RequiresWps));
     }
 
-    static void FinalAuditBuilderBlocksWhenReferenceProvidedButRehearsalMissing()
+    [Fact(DisplayName = "Final audit builder blocks when reference provided but rehearsal missing")]
+    public void FinalAuditBuilderBlocksWhenReferenceProvidedButRehearsalMissing()
     {
         var audit = FinalAuditBuilder.Build(new FinalAuditInputs
         {
@@ -159,7 +166,8 @@ internal static partial class Program
         AssertEqual(true, audit.RepairPlan.Items.Any(item => item.IssueId == "rehearsal_missing"));
     }
 
-    static void FinalAuditBuilderBlocksWhenRehearsalNotReadyWithoutDiagnostics()
+    [Fact(DisplayName = "Final audit builder blocks when rehearsal not ready without diagnostics")]
+    public void FinalAuditBuilderBlocksWhenRehearsalNotReadyWithoutDiagnostics()
     {
         var audit = FinalAuditBuilder.Build(new FinalAuditInputs
         {
@@ -189,7 +197,8 @@ internal static partial class Program
         AssertEqual(true, audit.RepairPlan.Items.Any(item => item.IssueId == "rehearsal_not_ready"));
     }
 
-    static void FinalAuditBuilderReadyWhenAllEvidencePasses()
+    [Fact(DisplayName = "Final audit builder ready when all evidence passes")]
+    public void FinalAuditBuilderReadyWhenAllEvidencePasses()
     {
         var audit = FinalAuditBuilder.Build(new FinalAuditInputs
         {
@@ -219,7 +228,8 @@ internal static partial class Program
         AssertEqual(0, audit.RepairPlan.Items.Count);
     }
 
-    static void FinalAuditBuilderIncludesPipelineArtifactsAndSummaries()
+    [Fact(DisplayName = "Final audit builder includes pipeline artifacts and summaries")]
+    public void FinalAuditBuilderIncludesPipelineArtifactsAndSummaries()
     {
         var audit = FinalAuditBuilder.Build(new FinalAuditInputs
         {
@@ -285,7 +295,8 @@ internal static partial class Program
         AssertEqual(1, audit.FinalAudit.RehearsalSummary!.HeadingCoverage);
     }
 
-    static void CliFinalizeAllValidatesRequiredArguments()
+    [Fact(DisplayName = "CLI finalize-all validates required arguments")]
+    public void CliFinalizeAllValidatesRequiredArguments()
     {
         var (exitCode, result) = RunCli(["finalize-all"]);
 
@@ -294,7 +305,8 @@ internal static partial class Program
         AssertEqual("finalize_all_template_missing", result.Diagnostics[0].Code);
     }
 
-    static void CliFinalizeAllRefusesUnsafeOutputPaths()
+    [Fact(DisplayName = "CLI finalize-all refuses unsafe output paths")]
+    public void CliFinalizeAllRefusesUnsafeOutputPaths()
     {
         using var temp = new TempDirectory();
         var template = Path.Combine(temp.Path, "template.docx");
@@ -321,7 +333,8 @@ internal static partial class Program
         AssertEqual("finalize_all_output_refused", result.Diagnostics[0].Code);
     }
 
-    static void CliFinalizeAllRefusesOutputArtifactCollision()
+    [Fact(DisplayName = "CLI finalize-all refuses output artifact collision")]
+    public void CliFinalizeAllRefusesOutputArtifactCollision()
     {
         using var temp = new TempDirectory();
         var template = Path.Combine(temp.Path, "template.docx");
@@ -348,7 +361,8 @@ internal static partial class Program
         AssertEqual("finalize_all_output_refused", result.Diagnostics[0].Code);
     }
 
-    static void CliFinalizeAllRefusesWorkdirArtifactInputCollision()
+    [Fact(DisplayName = "CLI finalize-all refuses workdir artifact input collision")]
+    public void CliFinalizeAllRefusesWorkdirArtifactInputCollision()
     {
         using var temp = new TempDirectory();
         var template = Path.Combine(temp.Path, "template.docx");
@@ -378,7 +392,8 @@ internal static partial class Program
         AssertContains(File.ReadAllText(content), "thesisContent");
     }
 
-    static void CliFinalizeAllHelpListsSkipHostFinalize()
+    [Fact(DisplayName = "CLI finalize-all help lists skip host finalize")]
+    public void CliFinalizeAllHelpListsSkipHostFinalize()
     {
         var (exitCode, result) = RunCli(["finalize-all", "--help"]);
 
@@ -388,7 +403,8 @@ internal static partial class Program
         AssertContains(result.Diagnostics[0].Message, "--front-matter-doc");
     }
 
-    static void CliFinalizeAllWritesArtifactsWithoutHostWhenSkipped()
+    [Fact(DisplayName = "CLI finalize-all writes artifacts without host when skipped")]
+    public void CliFinalizeAllWritesArtifactsWithoutHostWhenSkipped()
     {
         using var temp = new TempDirectory();
         var template = Path.Combine(temp.Path, "template.docx");
@@ -431,7 +447,8 @@ internal static partial class Program
         AssertEqual(true, result.FinalAudit.RequiresWps.Any(finding => finding.Id == "host_finalization_missing"));
     }
 
-    static void CliFinalizeAllUsesReferenceForBlockingContentGaps()
+    [Fact(DisplayName = "CLI finalize-all uses reference for blocking content gaps")]
+    public void CliFinalizeAllUsesReferenceForBlockingContentGaps()
     {
         using var temp = new TempDirectory();
         var template = Path.Combine(temp.Path, "template.docx");
@@ -471,7 +488,8 @@ internal static partial class Program
         AssertEqual(true, result.RehearsalComparison!.ContentCoverage.MissingReferenceParagraphCount > 0);
     }
 
-    static void CliFinalizeAllPreservesExistingOutputWhenRehearsalBlocks()
+    [Fact(DisplayName = "CLI finalize-all preserves existing output when rehearsal blocks")]
+    public void CliFinalizeAllPreservesExistingOutputWhenRehearsalBlocks()
     {
         using var temp = new TempDirectory();
         var template = Path.Combine(temp.Path, "template.docx");
@@ -515,7 +533,8 @@ internal static partial class Program
         AssertEqual(true, result.FinalAudit!.Blocking.Any(finding => finding.Id == "missing_reference_content"));
     }
 
-    static void CliFinalizeAllRehearsalArtifactsPointToCandidateWhenAuditBlocks()
+    [Fact(DisplayName = "CLI finalize-all rehearsal artifacts point to candidate when audit blocks")]
+    public void CliFinalizeAllRehearsalArtifactsPointToCandidateWhenAuditBlocks()
     {
         using var temp = new TempDirectory();
         var template = Path.Combine(temp.Path, "template.docx");
@@ -557,7 +576,8 @@ internal static partial class Program
             && diagnostic.Path.Contains(".finalize-all-", StringComparison.Ordinal)));
     }
 
-    static void CliFinalizeAllReportsUnavailableHostAndKeepsAuditArtifacts()
+    [Fact(DisplayName = "CLI finalize-all reports unavailable host and keeps audit artifacts")]
+    public void CliFinalizeAllReportsUnavailableHostAndKeepsAuditArtifacts()
     {
         using var temp = new TempDirectory();
         var template = Path.Combine(temp.Path, "template.docx");
@@ -592,7 +612,8 @@ internal static partial class Program
         AssertEqual(true, File.Exists(Path.Combine(workdir, "manual-checklist.md")));
     }
 
-    static void CliFinalizeAllPreservesExistingOutputWhenHostFails()
+    [Fact(DisplayName = "CLI finalize-all preserves existing output when host fails")]
+    public void CliFinalizeAllPreservesExistingOutputWhenHostFails()
     {
         using var temp = new TempDirectory();
         var template = Path.Combine(temp.Path, "template.docx");
@@ -622,7 +643,8 @@ internal static partial class Program
         AssertBytesEqual(oldOutputBytes, File.ReadAllBytes(output));
     }
 
-    static void CliFinalizeAllPreservesExistingOutputWhenReferenceInvalid()
+    [Fact(DisplayName = "CLI finalize-all preserves existing output when reference invalid")]
+    public void CliFinalizeAllPreservesExistingOutputWhenReferenceInvalid()
     {
         using var temp = new TempDirectory();
         var template = Path.Combine(temp.Path, "template.docx");

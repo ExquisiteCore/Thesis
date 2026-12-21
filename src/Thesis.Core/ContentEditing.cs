@@ -13,11 +13,156 @@ public static class ContentEditing
     {
         var result = blocks.Count > 0 ? blocks : paragraphs.Select(text => new ThesisContentBlock { Text = text }).ToList();
         if (blocks.Count == 0) result = [.. result, .. tables.Select(table => new ThesisContentBlock { Type = "table", Table = table })];
-        return ThesisJson.Deserialize<List<ThesisContentBlock>>(ThesisJson.Serialize(result));
+        return ThesisJson.Clone(result);
     }
 
     public static string Text(ThesisContentBlock block) => block.Runs.Count > 0
         ? string.Concat(block.Runs.Select(run => run.Text)) : block.Text ?? block.Latex ?? block.Caption ?? "";
+
+    public static bool AreBlocksEqual(IReadOnlyList<ThesisContentBlock> left, IReadOnlyList<ThesisContentBlock> right)
+    {
+        if (ReferenceEquals(left, right)) return true;
+        if (left.Count != right.Count) return false;
+        for (var i = 0; i < left.Count; i++)
+        {
+            if (!BlockEquals(left[i], right[i])) return false;
+        }
+        return true;
+    }
+
+    public static int CountNonWhitespaceCharacters(ThesisContent content)
+    {
+        static int CountText(string? value)
+        {
+            if (string.IsNullOrEmpty(value)) return 0;
+            var count = 0;
+            foreach (var c in value)
+            {
+                if (!char.IsWhiteSpace(c)) count++;
+            }
+            return count;
+        }
+
+        static int CountBlocks(List<string> paragraphs, List<ThesisContentBlock> blocks, List<ThesisTableContent> tables, string? markdown)
+        {
+            if (markdown is not null) return CountText(markdown);
+            var total = 0;
+            if (blocks.Count > 0)
+            {
+                foreach (var block in blocks)
+                {
+                    if (block.Type == "table" && block.Table is not null)
+                    {
+                        total += CountTable(block.Table);
+                    }
+                    else
+                    {
+                        total += CountText(Text(block));
+                    }
+                }
+                return total;
+            }
+            foreach (var p in paragraphs) total += CountText(p);
+            foreach (var t in tables) total += CountTable(t);
+            return total;
+        }
+
+        static int CountTable(ThesisTableContent table)
+        {
+            var total = CountText(table.Caption);
+            foreach (var h in table.Headers) total += CountText(h);
+            foreach (var row in table.Rows)
+            {
+                foreach (var cell in row) total += CountText(cell);
+            }
+            return total;
+        }
+
+        var count = CountText(content.Title) + CountText(content.AbstractZh) + CountText(content.AbstractEn) + CountText(content.Acknowledgements);
+        foreach (var chapter in content.Chapters)
+        {
+            count += CountText(chapter.Title);
+            count += CountBlocks(chapter.Paragraphs, chapter.Blocks, chapter.Tables, chapter.Markdown);
+            if (!chapter.OrderedContentIncludesSections)
+            {
+                foreach (var section in chapter.Sections)
+                {
+                    count += CountText(section.Title);
+                    count += CountBlocks(section.Paragraphs, section.Blocks, section.Tables, section.Markdown);
+                }
+            }
+        }
+        foreach (var reference in content.References) count += CountText(reference);
+        return count;
+    }
+
+    private static bool BlockEquals(ThesisContentBlock a, ThesisContentBlock b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (!string.Equals(a.Type, b.Type, StringComparison.Ordinal)
+            || !string.Equals(a.Text, b.Text, StringComparison.Ordinal)
+            || !string.Equals(a.ParagraphStyle, b.ParagraphStyle, StringComparison.Ordinal)
+            || !string.Equals(a.ListKind, b.ListKind, StringComparison.Ordinal)
+            || a.ListLevel != b.ListLevel
+            || !string.Equals(a.Latex, b.Latex, StringComparison.Ordinal)
+            || a.DisplayEquation != b.DisplayEquation
+            || !string.Equals(a.Path, b.Path, StringComparison.Ordinal)
+            || !string.Equals(a.Caption, b.Caption, StringComparison.Ordinal)
+            || !string.Equals(a.AltText, b.AltText, StringComparison.Ordinal)
+            || a.WidthEmu != b.WidthEmu
+            || a.HeightEmu != b.HeightEmu
+            || !string.Equals(a.SourcePath, b.SourcePath, StringComparison.Ordinal)
+            || !string.Equals(a.SourceSha256, b.SourceSha256, StringComparison.Ordinal)
+            || a.SourceBodyElementIndex != b.SourceBodyElementIndex
+            || !string.Equals(a.Role, b.Role, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (a.Runs.Count != b.Runs.Count) return false;
+        for (var i = 0; i < a.Runs.Count; i++)
+        {
+            var ra = a.Runs[i];
+            var rb = b.Runs[i];
+            if (!string.Equals(ra.Text, rb.Text, StringComparison.Ordinal)
+                || ra.Bold != rb.Bold || ra.Italic != rb.Italic || ra.Underline != rb.Underline
+                || ra.Strike != rb.Strike || ra.Code != rb.Code
+                || ra.Superscript != rb.Superscript || ra.Subscript != rb.Subscript)
+            {
+                return false;
+            }
+        }
+
+        return TableEquals(a.Table, b.Table);
+    }
+
+    private static bool TableEquals(ThesisTableContent? a, ThesisTableContent? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null) return false;
+        if (!string.Equals(a.Caption, b.Caption, StringComparison.Ordinal)
+            || a.Headers.Count != b.Headers.Count
+            || a.Rows.Count != b.Rows.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < a.Headers.Count; i++)
+        {
+            if (!string.Equals(a.Headers[i], b.Headers[i], StringComparison.Ordinal)) return false;
+        }
+
+        for (var r = 0; r < a.Rows.Count; r++)
+        {
+            if (a.Rows[r].Count != b.Rows[r].Count) return false;
+            for (var c = 0; c < a.Rows[r].Count; c++)
+            {
+                if (!string.Equals(a.Rows[r][c], b.Rows[r][c], StringComparison.Ordinal)) return false;
+            }
+        }
+
+        return true;
+    }
 
     public static ThesisContentBlock CreateTable(int rows, int columns)
     {

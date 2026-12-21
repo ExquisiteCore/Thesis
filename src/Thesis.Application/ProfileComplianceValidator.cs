@@ -4,9 +4,9 @@ using Thesis.Core;
 using Thesis.OpenXml;
 using Thesis.Schema;
 
-namespace Thesis.Cli;
+namespace Thesis.Application;
 
-internal static class ProfileComplianceValidator
+public static class ProfileComplianceValidator
 {
     public static ValidationReport Validate(DocumentMap map, TemplateProfile profile)
     {
@@ -177,7 +177,7 @@ internal static class ProfileComplianceValidator
         if (string.Equals(policy.ImageRelationshipTargetMode, "relative", StringComparison.OrdinalIgnoreCase)
             && imageRelationships.Any(relationship =>
                 !string.IsNullOrWhiteSpace(relationship.TargetMode)
-                || relationship.Target.StartsWith("/", StringComparison.Ordinal)
+                || relationship.Target.StartsWith('/')
                 || relationship.Target.Contains("://", StringComparison.Ordinal)))
         {
             report.Diagnostics.Add(new Diagnostic
@@ -309,7 +309,7 @@ internal static class ProfileComplianceValidator
         }
     }
 
-    private static IEnumerable<DocumentParagraph> ResolveRoleParagraphs(
+    private static List<DocumentParagraph> ResolveRoleParagraphs(
         DocumentMap map,
         TemplateProfile profile,
         ProfileStyleRole role)

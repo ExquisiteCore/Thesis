@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliValidateCommandTests
 {
-    static void CliValidateSuggestsProfileRoleFixes()
+    [Fact(DisplayName = "CLI validate suggests profile role fixes")]
+    public void CliValidateSuggestsProfileRoleFixes()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -46,7 +49,8 @@ internal static partial class Program
             && operation.Target?["index"]?.GetValue<int>() == 0));
     }
 
-    static void CliValidateSuggestsPageSetupFixes()
+    [Fact(DisplayName = "CLI validate suggests page setup fixes")]
+    public void CliValidateSuggestsPageSetupFixes()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -79,7 +83,8 @@ internal static partial class Program
         AssertEqual(true, result.Validation.SuggestedOperations.Any(operation => operation.Op == "applyProfilePageSetup"));
     }
 
-    static void CliValidateWarnsWhenFinalizationIsStillRequired()
+    [Fact(DisplayName = "CLI validate warns when finalization is still required")]
+    public void CliValidateWarnsWhenFinalizationIsStillRequired()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -99,7 +104,8 @@ internal static partial class Program
         AssertEqual(true, result.Diagnostics.Any(diagnostic => diagnostic.Code == "finalization_required"));
     }
 
-    static void CliValidateDoesNotWarnAfterRecordedHostFinalization()
+    [Fact(DisplayName = "CLI validate does not warn after recorded host finalization")]
+    public void CliValidateDoesNotWarnAfterRecordedHostFinalization()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -139,7 +145,8 @@ internal static partial class Program
         AssertEqual(false, validate.Result.Diagnostics.Any(diagnostic => diagnostic.Code == "finalization_required"));
     }
 
-    static void CliValidateWarnsWhenRecordedHostFinalizationIsStale()
+    [Fact(DisplayName = "CLI validate warns when recorded host finalization is stale")]
+    public void CliValidateWarnsWhenRecordedHostFinalizationIsStale()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "source.docx");
@@ -193,7 +200,8 @@ internal static partial class Program
         AssertEqual(true, validate.Result.Diagnostics.Any(diagnostic => diagnostic.Code == "finalization_required"));
     }
 
-    static void CliValidateResolvesProfileRolesAgainstTargetDocument()
+    [Fact(DisplayName = "CLI validate resolves profile roles against target document")]
+    public void CliValidateResolvesProfileRolesAgainstTargetDocument()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -264,7 +272,8 @@ internal static partial class Program
             && operation.Target?["index"]?.GetValue<int>() == 1));
     }
 
-    static void CliValidateUsesSemanticFallbackForTemplatePlaceholders()
+    [Fact(DisplayName = "CLI validate uses semantic fallback for template placeholders")]
+    public void CliValidateUsesSemanticFallbackForTemplatePlaceholders()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "paper.docx");
@@ -381,7 +390,8 @@ internal static partial class Program
             && operation.Target?["index"]?.GetValue<int>() == 3));
     }
 
-    static void CliValidateAcceptsMissingStyleIdWhenDirectFormattingMatches()
+    [Fact(DisplayName = "CLI validate accepts missing styleId when direct formatting matches")]
+    public void CliValidateAcceptsMissingStyleIdWhenDirectFormattingMatches()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "paper.docx");
@@ -431,7 +441,8 @@ internal static partial class Program
         AssertEqual(false, result.Validation.Diagnostics.Any(diagnostic => diagnostic.Code == "profile_role_format_mismatch"));
     }
 
-    static void CliValidateRejectsMissingStyleIdWhenDirectFormattingEvidenceIsWeak()
+    [Fact(DisplayName = "CLI validate rejects missing styleId when direct formatting evidence is weak")]
+    public void CliValidateRejectsMissingStyleIdWhenDirectFormattingEvidenceIsWeak()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "paper.docx");
@@ -469,7 +480,8 @@ internal static partial class Program
         AssertEqual(true, result.Validation.Diagnostics.Any(diagnostic => diagnostic.Code == "profile_role_format_mismatch"));
     }
 
-    static void CliValidateTreatsAppendixRoleAsOptional()
+    [Fact(DisplayName = "CLI validate treats appendix role as optional")]
+    public void CliValidateTreatsAppendixRoleAsOptional()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "paper.docx");
@@ -530,7 +542,8 @@ internal static partial class Program
             && diagnostic.Path == "roles[appendix]"));
     }
 
-    static void CliValidateBlocksStructuralPackageAndFieldPolicyViolations()
+    [Fact(DisplayName = "CLI validate blocks structural package and field policy violations")]
+    public void CliValidateBlocksStructuralPackageAndFieldPolicyViolations()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "candidate.docx");
@@ -596,7 +609,8 @@ internal static partial class Program
             diagnostic.Severity == "error" && diagnostic.Code == "profile_forbidden_front_matter"));
     }
 
-    static void CliValidateBlocksAbsoluteRootMediaAndUnresolvedImageReferences()
+    [Fact(DisplayName = "CLI validate blocks absolute root media and unresolved image references")]
+    public void CliValidateBlocksAbsoluteRootMediaAndUnresolvedImageReferences()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "bad-images.docx");

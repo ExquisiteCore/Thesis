@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliPageSetupOperationTests
 {
-    static void CliRunExecuteAppliesProfilePageSetup()
+    [Fact(DisplayName = "CLI run execute applies profile page setup")]
+    public void CliRunExecuteAppliesProfilePageSetup()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -64,7 +67,8 @@ internal static partial class Program
         AssertEqual(80, section.PageMargin.GutterTwips);
     }
 
-    static void CliRunApplyProfilePageSetupSupportsOverridesAndDryRun()
+    [Fact(DisplayName = "CLI run applyProfilePageSetup supports overrides and dry-run")]
+    public void CliRunApplyProfilePageSetupSupportsOverridesAndDryRun()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -108,7 +112,8 @@ internal static partial class Program
         AssertBytesEqual(before, File.ReadAllBytes(context.Paths.WorkingDocument));
     }
 
-    static void CliRunApplyProfilePageSetupReturnsFormatMissing()
+    [Fact(DisplayName = "CLI run applyProfilePageSetup returns format missing")]
+    public void CliRunApplyProfilePageSetupReturnsFormatMissing()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);

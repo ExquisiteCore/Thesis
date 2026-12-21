@@ -1,3 +1,5 @@
+namespace Thesis.Tests;
+
 internal sealed class TempDirectory : IDisposable
 {
     public TempDirectory()

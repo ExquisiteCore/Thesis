@@ -3,9 +3,12 @@ using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using A = DocumentFormat.OpenXml.Drawing;
 
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class TemplateApplicationTests
 {
-    static void TemplateApplicationPreservesNativeBlocksAndInheritedHeaders()
+    [Fact(DisplayName = "Template application preserves native blocks and inherited headers")]
+    public void TemplateApplicationPreservesNativeBlocksAndInheritedHeaders()
     {
         using var temp = new TempDirectory();
         var template = Path.Combine(temp.Path, "template.docx");
@@ -75,7 +78,8 @@ internal static partial class Program
         AssertBytesEqual(templateBefore, File.ReadAllBytes(template));
     }
 
-    static void TemplateApplicationFailurePreservesExistingOutput()
+    [Fact(DisplayName = "Template application failure preserves existing output")]
+    public void TemplateApplicationFailurePreservesExistingOutput()
     {
         using var temp = new TempDirectory();
         var template = Path.Combine(temp.Path, "template.docx");
@@ -94,7 +98,8 @@ internal static partial class Program
         AssertEqual(0, Directory.GetFiles(temp.Path, "*.tmp").Length);
     }
 
-    static void TemplateApplicationTocRetainsSectionAndPageCaches()
+    [Fact(DisplayName = "Template application TOC retains section and page caches")]
+    public void TemplateApplicationTocRetainsSectionAndPageCaches()
     {
         using var temp = new TempDirectory();
         var template = Path.Combine(temp.Path, "template.docx");
@@ -116,8 +121,4 @@ internal static partial class Program
         AssertEqual("thesis_heading_0", body.Elements<Paragraph>().Single().GetFirstChild<BookmarkStart>()!.Name!.Value);
     }
 
-    static TemplateApplicationPlan NativeApplicationPlan() => new()
-    {
-        Roles = new[] { "body", "image", "table" }.ToDictionary(x => x, _ => new TemplateRoleFormat())
-    };
 }

@@ -1,6 +1,9 @@
-internal static partial class Program
+namespace Thesis.Tests;
+
+public sealed class CliTargetResolverTests
 {
-    static void CliRunResolveTargetFindsRoleEvidenceFromProfile()
+    [Fact(DisplayName = "CLI run resolveTarget finds role evidence from profile")]
+    public void CliRunResolveTargetFindsRoleEvidenceFromProfile()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -33,7 +36,8 @@ internal static partial class Program
         AssertEqual("参考文献", result.Operations[0].Matches[1].Preview);
     }
 
-    static void CliRunRoleTargetUsesRolePoliciesWhenEvidenceIsMissing()
+    [Fact(DisplayName = "CLI run role target uses role policies when evidence is missing")]
+    public void CliRunRoleTargetUsesRolePoliciesWhenEvidenceIsMissing()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -83,7 +87,8 @@ internal static partial class Program
         AssertEqual(true, result.Operations[0].Matches.Count > 0);
     }
 
-    static void CliRunRoleTargetIgnoresCrossDocumentEvidenceWhenPolicyMatches()
+    [Fact(DisplayName = "CLI run role target ignores cross-document evidence when policy matches")]
+    public void CliRunRoleTargetIgnoresCrossDocumentEvidenceWhenPolicyMatches()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -146,7 +151,8 @@ internal static partial class Program
         AssertEqual("目录", result.Operations[0].Matches[0].Preview);
     }
 
-    static void CliRunRoleTargetUsesSemanticFallbackForTemplatePlaceholders()
+    [Fact(DisplayName = "CLI run role target uses semantic fallback for template placeholders")]
+    public void CliRunRoleTargetUsesSemanticFallbackForTemplatePlaceholders()
     {
         using var temp = new TempDirectory();
         var docx = Path.Combine(temp.Path, "paper.docx");
@@ -254,7 +260,8 @@ internal static partial class Program
         AssertEqual("目    录", result.Operations[1].Matches[0].Preview);
     }
 
-    static void CliRunRolePolicyTargetHonorsAfterHeadingPosition()
+    [Fact(DisplayName = "CLI run role policy target honors afterHeading position")]
+    public void CliRunRolePolicyTargetHonorsAfterHeadingPosition()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -297,7 +304,8 @@ internal static partial class Program
         AssertEqual("Abstract", result.Operations[0].Matches[0].Preview);
     }
 
-    static void CliRunRolePolicyTargetMatchesStyleOutlineLevels()
+    [Fact(DisplayName = "CLI run role policy target matches style outline levels")]
+    public void CliRunRolePolicyTargetMatchesStyleOutlineLevels()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -340,7 +348,8 @@ internal static partial class Program
         AssertEqual("第一章 绪论", result.Operations[0].Matches[0].Preview);
     }
 
-    static void CliRunRolePolicyTargetMatchesParagraphFormat()
+    [Fact(DisplayName = "CLI run role policy target matches paragraph format")]
+    public void CliRunRolePolicyTargetMatchesParagraphFormat()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedFormatMatchDocxWorkspace(temp.Path);
@@ -399,7 +408,8 @@ internal static partial class Program
         AssertEqual("本文围绕系统设计与实现展开研究。", result.Operations[0].Matches[0].Preview);
     }
 
-    static void CliRunRoleTargetUsesFormatClustersWhenPoliciesAreMissing()
+    [Fact(DisplayName = "CLI run role target uses format clusters when policies are missing")]
+    public void CliRunRoleTargetUsesFormatClustersWhenPoliciesAreMissing()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedFormatMatchDocxWorkspace(temp.Path);
@@ -499,7 +509,8 @@ internal static partial class Program
         AssertEqual("本文围绕系统设计与实现展开研究。", result.Operations[0].Matches[0].Preview);
     }
 
-    static void CliRunRoleTargetUsesHeadingFormatCluster()
+    [Fact(DisplayName = "CLI run role target uses heading format cluster")]
+    public void CliRunRoleTargetUsesHeadingFormatCluster()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedFormatMatchDocxWorkspace(temp.Path);
@@ -567,7 +578,8 @@ internal static partial class Program
         AssertEqual("本文围绕标题样式展开说明。", result.Operations[0].Matches[0].Preview);
     }
 
-    static void CliRunProfileOverridesRoleAliasesResolveProfileRole()
+    [Fact(DisplayName = "CLI run profileOverrides roleAliases resolve profile role")]
+    public void CliRunProfileOverridesRoleAliasesResolveProfileRole()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -601,7 +613,8 @@ internal static partial class Program
         AssertEqual("摘要", result.Operations[0].Matches[0].Preview);
     }
 
-    static void CliRunRoleTargetMergesMultipleMatchingProfileEntries()
+    [Fact(DisplayName = "CLI run role target merges multiple matching profile entries")]
+    public void CliRunRoleTargetMergesMultipleMatchingProfileEntries()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -657,7 +670,8 @@ internal static partial class Program
         AssertEqual("p4", result.Operations[0].Matches[1].Id);
     }
 
-    static void CliRunRoleAfterHeadingResolvesShiftedParagraph()
+    [Fact(DisplayName = "CLI run role afterHeading resolves shifted paragraph")]
+    public void CliRunRoleAfterHeadingResolvesShiftedParagraph()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -689,7 +703,8 @@ internal static partial class Program
         AssertEqual("Abstract", result.Operations[0].Matches[0].Preview);
     }
 
-    static void CliRunSectionRangeResolvesParagraphsBetweenRoleAnchors()
+    [Fact(DisplayName = "CLI run sectionRange resolves paragraphs between role anchors")]
+    public void CliRunSectionRangeResolvesParagraphsBetweenRoleAnchors()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -725,7 +740,8 @@ internal static partial class Program
         AssertEqual("Abstract", result.Operations[0].Matches[0].Preview);
     }
 
-    static void CliRunSectionRangeRejectsAmbiguousRoleAnchor()
+    [Fact(DisplayName = "CLI run sectionRange rejects ambiguous role anchor")]
+    public void CliRunSectionRangeRejectsAmbiguousRoleAnchor()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -758,7 +774,8 @@ internal static partial class Program
         AssertEqual("range_anchor_ambiguous", result.Operations[0].Reason);
     }
 
-    static void CliRunParagraphTextRegexResolvesChapterHeadings()
+    [Fact(DisplayName = "CLI run paragraphText regex resolves chapter headings")]
+    public void CliRunParagraphTextRegexResolvesChapterHeadings()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -786,7 +803,8 @@ internal static partial class Program
         AssertEqual("第一章 绪论", result.Operations[0].Matches[0].Preview);
     }
 
-    static void CliRunResolvesAdvancedTargets()
+    [Fact(DisplayName = "CLI run resolves paragraphId headingPath within and format targets")]
+    public void CliRunResolvesAdvancedTargets()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedFormatMatchDocxWorkspace(temp.Path);
@@ -849,7 +867,8 @@ internal static partial class Program
         AssertEqual("p1", result.Operations[3].Matches[0].Id);
     }
 
-    static void CliRunResolveTargetFindsTableCells()
+    [Fact(DisplayName = "CLI run resolveTarget finds table cells")]
+    public void CliRunResolveTargetFindsTableCells()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -878,7 +897,8 @@ internal static partial class Program
         AssertEqual("B2", result.Operations[0].Matches[0].Preview);
     }
 
-    static void CliRunRequireSingleMatchBlocksAmbiguousStyleTarget()
+    [Fact(DisplayName = "CLI run requireSingleMatch blocks ambiguous style target")]
+    public void CliRunRequireSingleMatchBlocksAmbiguousStyleTarget()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -907,7 +927,8 @@ internal static partial class Program
         AssertEqual("target_ambiguous", result.Operations[0].Reason);
     }
 
-    static void CliRunWrongTypedSectionRangeAnchorReturnsOperationDiagnostic()
+    [Fact(DisplayName = "CLI run wrong typed section range anchor returns operation diagnostic")]
+    public void CliRunWrongTypedSectionRangeAnchorReturnsOperationDiagnostic()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);
@@ -939,7 +960,8 @@ internal static partial class Program
         AssertEqual("target_value_invalid", result.Operations[0].Reason);
     }
 
-    static void CliRunRefusesReplacingComplexParagraphStructure()
+    [Fact(DisplayName = "CLI run refuses replacing complex paragraph structure")]
+    public void CliRunRefusesReplacingComplexParagraphStructure()
     {
         using var temp = new TempDirectory();
         var context = CreateInitializedDocxWorkspace(temp.Path);

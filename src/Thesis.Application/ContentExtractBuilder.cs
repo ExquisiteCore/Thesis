@@ -42,7 +42,7 @@ public static class ContentExtractBuilder
                 TableCount = CountTables(content),
                 ReferenceCount = content.References.Count,
                 ParagraphCount = map.Paragraphs.Count,
-                HeadingCount = map.Paragraphs.Count(paragraph => analysis.IsHeading(paragraph)),
+                HeadingCount = map.Paragraphs.Count(ContentExtractionAnalysis.IsHeading),
                 SectionCount = map.Sections.Count,
                 RequirementHintCount = map.RequirementHints.Count
             },
@@ -199,7 +199,7 @@ internal sealed class ContentExtractionAnalysis
         for (var index = 0; index < beforeBody.Count; index++)
         {
             var text = beforeBody[index].Text.Trim();
-            if (!text.Contains("题", StringComparison.Ordinal) || !text.Contains('目', StringComparison.Ordinal))
+            if (!text.Contains('题', StringComparison.Ordinal) || !text.Contains('目', StringComparison.Ordinal))
             {
                 continue;
             }
@@ -407,7 +407,7 @@ internal sealed class ContentExtractionAnalysis
         return items.Count == 0 ? null : string.Join(Environment.NewLine, items);
     }
 
-    public bool IsHeading(DocumentParagraph paragraph)
+    public static bool IsHeading(DocumentParagraph paragraph)
     {
         return paragraph.OutlineLevel is not null
             || IsChapterHeading(paragraph)

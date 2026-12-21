@@ -36,7 +36,7 @@ public static class ThesisProjectStore
         var previous = File.Exists(path) ? File.ReadAllBytes(path) : [];
         var current = File.Exists(path) ? Hash(previous) : "";
         if (current != opened.Fingerprint) throw new IOException("项目已被其他程序修改。请先保留当前内容，再重新打开项目合并修改。");
-        var copy = ThesisJson.Deserialize<ThesisProject>(ThesisJson.Serialize(opened.Document));
+        var copy = ThesisJson.Clone(opened.Document);
         copy.Revision = checked(copy.Revision + 1);
         var directory = Path.GetDirectoryName(path)!;
         ContentPaths.Resolve(copy.Content, path);

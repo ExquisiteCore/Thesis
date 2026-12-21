@@ -18,7 +18,7 @@ internal static class ProfileFormatClusterBuilder
             .ThenBy(cluster => cluster.Id, StringComparer.Ordinal)];
     }
 
-    private static ProfileFormatCluster BuildCluster(IReadOnlyList<DocumentParagraph> paragraphs, int ordinal)
+    private static ProfileFormatCluster BuildCluster(List<DocumentParagraph> paragraphs, int ordinal)
     {
         var sample = paragraphs[0];
         var roleHint = InferRoleHint(paragraphs);

@@ -18,7 +18,7 @@ public static class TemplatePlanPreflight
 
     public static (TemplateApplicationPlan Plan, TemplatePreflightReport Report) Check(string source, string template, TemplateApplicationPlan original, bool rejectUnsupported = true)
     {
-        var plan = ThesisJson.Deserialize<TemplateApplicationPlan>(ThesisJson.Serialize(original));
+        var plan = ThesisJson.Clone(original);
         var report = new TemplatePreflightReport { SourceSha256 = Fingerprint(source), TemplateSha256 = Fingerprint(template) };
         if (plan.SourceSha256 is not null && !string.Equals(plan.SourceSha256, report.SourceSha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Source fingerprint changed. Review and bind the plan again.");

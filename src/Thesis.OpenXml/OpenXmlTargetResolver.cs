@@ -379,7 +379,7 @@ internal sealed partial class OpenXmlTargetResolver
             [new ResolvedTableCellTarget(cells[cellIndex.Value], tableIndex.Value, rowIndex.Value, cellIndex.Value)]);
     }
 
-    private TargetResolutionResult ValidateMatchCount(List<ResolvedTarget> matches, RunOptions options)
+    private static TargetResolutionResult ValidateMatchCount(List<ResolvedTarget> matches, RunOptions options)
     {
         if (matches.Count == 0)
         {
@@ -394,7 +394,7 @@ internal sealed partial class OpenXmlTargetResolver
         return TargetResolutionResult.FromMatches(matches);
     }
 
-    private ResolvedTableTarget CreateTableTarget(Table table, int tableIndex)
+    private static ResolvedTableTarget CreateTableTarget(Table table, int tableIndex)
     {
         var rows = table.Elements<TableRow>().ToList();
         return new ResolvedTableTarget(

@@ -20,7 +20,6 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
     <ProjectReference Include="../Thesis.Application/Thesis.Application.csproj" />
-    <Content Include="../Thesis.Cli/scripts/audit_layout.py" Link="scripts/audit_layout.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- Unpackaged publishing needs both loose XBF files and the merged theme resource index. -->
   <Target Name="IncludeCompiledXamlInPublish" AfterTargets="ComputeFilesToPublish" DependsOnTargets="CopyGeneratedXaml">

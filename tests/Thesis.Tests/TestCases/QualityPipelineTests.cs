@@ -7,6 +7,8 @@ using Thesis.OpenXml;
 using Thesis.Schema;
 using Xunit;
 
+namespace Thesis.Tests;
+
 public sealed class QualityPipelineTests : IDisposable
 {
     private readonly string directory = Path.Combine(Path.GetTempPath(), "thesis-quality-" + Guid.NewGuid().ToString("N"));
@@ -405,5 +407,19 @@ public sealed class QualityPipelineTests : IDisposable
         OpenXmlTemplateApplicator.Apply(source, source, plan, output);
         using var result = WordprocessingDocument.Open(output, false);
         Assert.Contains("\"Thesis_heading1\"", result.MainDocumentPart!.HeaderParts.Single().Header!.Descendants<SimpleField>().Single().Instruction!.Value!);
+    }
+
+    [Fact]
+    public void ApplyDoesNotMutateCallerPlanContentWidth()
+    {
+        var source = Create("source.docx", P("正文内容"));
+        var plan = Plan(1);
+        plan.ContentWidthTwips = 12000;
+        plan.Blocks[^1].ColumnCount = 2;
+        var output = PathFor("immutable-plan.docx");
+
+        OpenXmlTemplateApplicator.Apply(source, source, plan, output);
+
+        Assert.Equal(12000, plan.ContentWidthTwips);
     }
 }

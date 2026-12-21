@@ -9,6 +9,18 @@ namespace Thesis.OpenXml;
 
 public static partial class OpenXmlMicroEditor
 {
+    [GeneratedRegex(@"^\d+-\d+$", RegexOptions.CultureInvariant)]
+    private static partial Regex TocLevelsPattern();
+
+    [GeneratedRegex(@"[ \t\u3000]{2,}", RegexOptions.CultureInvariant)]
+    private static partial Regex RepeatedSpacesPattern();
+
+    [GeneratedRegex(@"\s+([，。；：！？、])", RegexOptions.CultureInvariant)]
+    private static partial Regex SpaceBeforeCjkPunctuationPattern();
+
+    [GeneratedRegex(@"([，。；：！？、])\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex SpaceAfterCjkPunctuationPattern();
+
     private static OperationResult InsertTocField(
         OpenXmlEditContext context,
         RunOptions options,
@@ -16,7 +28,7 @@ public static partial class OpenXmlMicroEditor
         bool writeChanges)
     {
         var levels = OpenXmlOperationJson.GetString(operation.Format, "levels", out var levelsError) ?? "1-3";
-        if (levelsError is not null || !Regex.IsMatch(levels, @"^\d+-\d+$", RegexOptions.CultureInvariant))
+        if (levelsError is not null || !TocLevelsPattern().IsMatch(levels))
         {
             return OperationError(operation, levelsError ?? "target_value_invalid");
         }
@@ -136,7 +148,7 @@ public static partial class OpenXmlMicroEditor
             options,
             operation,
             writeChanges,
-            text => Regex.Replace(text, @"[ \t\u3000]{2,}", " ", RegexOptions.CultureInvariant),
+            text => RepeatedSpacesPattern().Replace(text, " "),
             allowNoOp: true);
     }
 
@@ -153,8 +165,8 @@ public static partial class OpenXmlMicroEditor
             writeChanges,
             text =>
             {
-                var noSpaceBefore = Regex.Replace(text, @"\s+([，。；：！？、])", "$1", RegexOptions.CultureInvariant);
-                return Regex.Replace(noSpaceBefore, @"([，。；：！？、])\s+", "$1", RegexOptions.CultureInvariant);
+                var noSpaceBefore = SpaceBeforeCjkPunctuationPattern().Replace(text, "$1");
+                return SpaceAfterCjkPunctuationPattern().Replace(noSpaceBefore, "$1");
             },
             allowNoOp: true);
     }
