@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using Thesis.Core;
 using Thesis.Schema;
@@ -86,11 +87,11 @@ public sealed class LocalAiSecretStore : IAiSecretStore
         {
             var raw = File.ReadAllBytes(storagePath);
             if (raw.Length == 0) return new(StringComparer.OrdinalIgnoreCase);
-            var plaintext = useDpapi && OperatingSystem.IsWindows() ? UnprotectWindows(raw) : raw;
+            var plaintext = useDpapi && OperatingSystem.IsWindows() ? UnprotectWindows(raw) : UnprotectAesGcm(raw);
             var parsed = ThesisJson.Deserialize<Dictionary<string, string>>(Encoding.UTF8.GetString(plaintext));
             return new Dictionary<string, string>(parsed, StringComparer.OrdinalIgnoreCase);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or CryptographicException)
         {
             return new(StringComparer.OrdinalIgnoreCase);
         }
@@ -101,7 +102,7 @@ public sealed class LocalAiSecretStore : IAiSecretStore
         var directory = Path.GetDirectoryName(storagePath)!;
         Directory.CreateDirectory(directory);
         var plaintext = Encoding.UTF8.GetBytes(ThesisJson.Serialize(secrets));
-        var payload = useDpapi && OperatingSystem.IsWindows() ? ProtectWindows(plaintext) : plaintext;
+        var payload = useDpapi && OperatingSystem.IsWindows() ? ProtectWindows(plaintext) : ProtectAesGcm(plaintext);
         using var lease = OutputPathLease.Acquire([storagePath]);
         using var transaction = new FileOutputTransaction();
         var staged = transaction.Stage(storagePath);
@@ -113,6 +114,60 @@ public sealed class LocalAiSecretStore : IAiSecretStore
             catch (UnauthorizedAccessException) { }
         }
         transaction.Commit();
+    }
+
+    private byte[] ProtectAesGcm(byte[] plaintext)
+    {
+        var key = LoadOrCreateLocalKey();
+        var nonce = RandomNumberGenerator.GetBytes(AesGcm.NonceByteSizes.MaxSize);
+        var ciphertext = new byte[plaintext.Length];
+        var tag = new byte[AesGcm.TagByteSizes.MaxSize];
+        using var aes = new AesGcm(key, AesGcm.TagByteSizes.MaxSize);
+        aes.Encrypt(nonce, plaintext, ciphertext, tag);
+        var combined = new byte[nonce.Length + tag.Length + ciphertext.Length];
+        Buffer.BlockCopy(nonce, 0, combined, 0, nonce.Length);
+        Buffer.BlockCopy(tag, 0, combined, nonce.Length, tag.Length);
+        Buffer.BlockCopy(ciphertext, 0, combined, nonce.Length + tag.Length, ciphertext.Length);
+        return combined;
+    }
+
+    private byte[] UnprotectAesGcm(byte[] payload)
+    {
+        var nonceLen = AesGcm.NonceByteSizes.MaxSize;
+        var tagLen = AesGcm.TagByteSizes.MaxSize;
+        if (payload.Length < nonceLen + tagLen)
+            throw new CryptographicException("Encrypted secret payload is truncated.");
+        var keyPath = storagePath + ".key";
+        if (!File.Exists(keyPath))
+            throw new CryptographicException("Local secret key file is missing.");
+        var key = File.ReadAllBytes(keyPath);
+        var nonce = payload.AsSpan(0, nonceLen);
+        var tag = payload.AsSpan(nonceLen, tagLen);
+        var ciphertext = payload.AsSpan(nonceLen + tagLen);
+        var plaintext = new byte[ciphertext.Length];
+        using var aes = new AesGcm(key, tagLen);
+        aes.Decrypt(nonce, ciphertext, tag, plaintext);
+        return plaintext;
+    }
+
+    private byte[] LoadOrCreateLocalKey()
+    {
+        var keyPath = storagePath + ".key";
+        if (File.Exists(keyPath))
+        {
+            var existing = File.ReadAllBytes(keyPath);
+            if (existing.Length == 32) return existing;
+        }
+        var key = RandomNumberGenerator.GetBytes(32);
+        Directory.CreateDirectory(Path.GetDirectoryName(keyPath)!);
+        File.WriteAllBytes(keyPath, key);
+        if (!OperatingSystem.IsWindows())
+        {
+            try { File.SetUnixFileMode(keyPath, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        return key;
     }
 
     private static string NormalizeProvider(string provider) =>

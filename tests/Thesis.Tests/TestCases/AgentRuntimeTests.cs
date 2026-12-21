@@ -172,6 +172,13 @@ public sealed class AgentRuntimeTests : IDisposable
 
         reloaded.SaveApiKey("deepseek", null);
         Assert.Null(reloaded.ReadApiKey("deepseek"));
+
+        // Also exercise the cross-platform AES-256-GCM path (used on Linux/macOS CI).
+        var aesPath = Path.Combine(directory, "ai-secrets-aes.dat");
+        var aesStore = new LocalAiSecretStore(aesPath, useDpapi: false);
+        aesStore.SaveApiKey("deepseek", secret);
+        Assert.DoesNotContain(secret, File.ReadAllText(aesPath), StringComparison.Ordinal);
+        Assert.Equal(secret, new LocalAiSecretStore(aesPath, useDpapi: false).ReadApiKey("deepseek"));
     }
 
     [Fact]

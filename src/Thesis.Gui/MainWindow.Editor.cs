@@ -518,8 +518,9 @@ public sealed partial class MainWindow
         LivePreviewColumn.Width = new GridLength(split ? Math.Clamp(width * .28, 280, 420) : 0);
 
         var isAgentMode = string.Equals(viewModel.Preferences.RightPaneMode, "agent", StringComparison.OrdinalIgnoreCase);
-        var showRightPane = !split && viewModel.Preferences.ShowInspector && width >= (isAgentMode ? 1020 : 1140);
-        InspectorColumn.Width = new GridLength(showRightPane ? (isAgentMode ? Math.Clamp(width * .30, 360, 440) : 292) : 0);
+        var showRightPane = !split && viewModel.Preferences.ShowInspector && width >= (isAgentMode ? 760 : 1080);
+        var agentWidth = Math.Clamp(width * .33, width >= 1080 ? 360 : 320, 440);
+        InspectorColumn.Width = new GridLength(showRightPane ? (isAgentMode ? agentWidth : 292) : 0);
         UpdateRightPaneModeVisuals();
     }
 }

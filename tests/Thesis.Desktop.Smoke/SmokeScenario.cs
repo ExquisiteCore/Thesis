@@ -145,9 +145,10 @@ public sealed partial class MainWindow
             await ShowPdfAsync(Path.Combine(directory, "preview.pdf"));
             Require(pdfPreview?.PageCount == 1 && PreviewBlocks.Children.OfType<Microsoft.UI.Xaml.Controls.Image>().Any(), "Windows 原生 PDF 页面显示");
             ShowPage("write");
+            Root.UpdateLayout(); await Task.Delay(80);
             ShowRightPane("agent", ensureVisible: true);
             Root.UpdateLayout(); await Task.Delay(120);
-            Require(AgentPane.Visibility == Visibility.Visible && InspectorPane.Visibility == Visibility.Collapsed && InspectorColumn.Width.Value >= 360, "右侧 AI 助手抽屉可切换并展开");
+            Require(AgentPane.Visibility == Visibility.Visible && InspectorPane.Visibility == Visibility.Collapsed && InspectorColumn.Width.Value >= 320, "右侧 AI 助手抽屉可切换并展开");
             await CaptureSmokeAsync(directory, "writing-agent");
             ShowPage("settings");
             Root.UpdateLayout(); await Task.Delay(120);
